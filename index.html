@@ -485,6 +485,8 @@ input:focus{outline:none;box-shadow:0 0 0 3px rgba(192,57,31,.16)!important;bord
 <section class="page" id="page-receive">
   <div class="page-title">收貨對帳 <span class="cnt">例外提示制：沒差異不用動</span></div>
   <button class="icon-btn" style="width:100%;margin-bottom:12px;" onclick="openMonthlyView()">📅 查看整月叫貨明細</button>
+  <div class="stock-month-row"><label for="receiveExportMonth">報表月份</label><input type="month" id="receiveExportMonth"></div>
+  <button class="icon-btn" style="width:100%;margin-bottom:12px;" onclick="exportReceiveCsv_(document.getElementById('receiveExportMonth').value)">📥 匯出收貨報表（Excel 可開啟）</button>
   <div id="receiveList"></div>
 </section>
 
@@ -502,6 +504,7 @@ input:focus{outline:none;box-shadow:0 0 0 3px rgba(192,57,31,.16)!important;bord
     <button id="monthlyModeItem" class="on" onclick="setMonthlyMode('item')">逐筆列表</button>
     <button id="monthlyModeSum" onclick="setMonthlyMode('sum')">彙總報表</button>
   </div>
+  <button class="icon-btn" style="width:100%;margin-bottom:12px;" onclick="exportReceiveCsv_(document.getElementById('monthlyPicker').value)">📥 匯出這個月收貨報表（Excel 可開啟）</button>
   <div id="monthlyBody"></div>
 </section>
 
@@ -1027,7 +1030,7 @@ let db = loadDB();
 let state = { currentSupplierId:null, activeTab:'order', itemViewMode:'list' };
 let cloudSyncTimer = null;
 
-const APP_VERSION = '2026.11.07-a'; // 前端版本號：每次更新請同步改這裡，出問題時店家可以回報畫面上的版本
+const APP_VERSION = '2026.11.15-a'; // 前端版本號：每次更新請同步改這裡，出問題時店家可以回報畫面上的版本
 document.addEventListener('DOMContentLoaded',()=>{ const v=document.getElementById('verText'); if(v) v.textContent='v'+APP_VERSION; });
 const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxYD6eazKvfp4GffLS2SNwtSuRBhhoS0DUXBt5to6rne6JhYSGzlCiiRZjDbng2oRSMRg/exec';
 // ===== 2026-10-14新增：雲端存取代碼 =====
@@ -2386,7 +2389,25 @@ function pickItemIcon(name){
 }
 
 /* ---------- 底部結帳列 ---------- */
-function cartSuppliersCount(){ return Object.keys(db.cart).length; }
+// 2026-11-15：清掉購物車裡「品項已被刪除」的幽靈項目（例如別台裝置刪除品項後，舊購物車又同步回來），
+// 讓「已選 X 家」只算真的還有品項的供應商。有清掉東西才更新時間並存檔，沒有就什麼都不動；全程不跳視窗。
+function pruneCartGhosts_(){
+  if(!db.cart || typeof db.cart!=='object') return false;
+  const alive = new Set((db.items||[]).map(i=>i.id));
+  let changed = false;
+  Object.keys(db.cart).forEach(sid=>{
+    const c = db.cart[sid];
+    if(!c || typeof c!=='object'){ delete db.cart[sid]; touchCartSupplier_(sid); changed = true; return; }
+    Object.keys(c).forEach(itemId=>{
+      if(!alive.has(itemId)){ delete c[itemId]; changed = true; }
+    });
+    if(Object.keys(c).length===0){ delete db.cart[sid]; changed = true; }
+    if(changed) touchCartSupplier_(sid);
+  });
+  if(changed) saveDB();
+  return changed;
+}
+function cartSuppliersCount(){ pruneCartGhosts_(); return Object.keys(db.cart).length; }
 function cartGrandTotal(){
   let total=0;
   for(const sid in db.cart){
@@ -2419,6 +2440,7 @@ function resetCheckoutPicks_(){
   const rb = document.getElementById('checkoutRetryBtn'); if(rb) rb.style.display = waiting ? '' : 'none';
 }
 function checkoutSelectedSids_(){
+  pruneCartGhosts_();
   const skip = state.checkoutSkip||{};
   return Object.keys(db.cart).filter(sid=> !skip[sid] && db.suppliers.some(s=>s.id===sid));
 }
@@ -2438,6 +2460,7 @@ function checkoutSelectedTotal_(){
   return money(total);
 }
 function renderCheckout(){
+  pruneCartGhosts_(); // 先清掉已刪除品項的幽靈項目，下面的家數與金額才正確
   const wrap = document.getElementById('checkoutBody');
   const skip = state.checkoutSkip||{};
   let html='';
@@ -2857,6 +2880,7 @@ function renderMonthlyView(){
 
 function renderReceive(){
   state.receiveDetailId = null;
+  { const mi = document.getElementById('receiveExportMonth'); if(mi && !mi.value) mi.value = monthKeyNow_(); }
   const wrap = document.getElementById('receiveList');
   const sentOrders = db.orders.filter(o=>o.status==='sent');
   const doneOrders = db.orders.filter(o=>o.status==='done').slice(0,10);
@@ -3351,6 +3375,59 @@ function updateStockQty(itemId, val){
   const sum = document.getElementById('stockSummary');
   if(sum){ let grand=0; db.items.forEach(it=>{ const qq=stockQtyFor_(it, month); if(qq) grand += money(qq*avgPriceFor_(it, month, stats).price); });
     const t = sum.querySelector('.ss-total'); if(t) t.textContent = 'NTD ' + money(grand).toLocaleString(); }
+}
+
+// 2026-11-15新增：匯出收貨報表（CSV，BOM讓Excel直接開啟）。範圍＝該月份下單的所有訂單（跟「整月叫貨明細」同一套月份判斷）。
+// 已完成收貨的單：顯示訂購量／實收量、訂購單價／實收單價與實收金額；還沒收貨的單：只顯示訂購資料，實收欄位留白，不計入實收總額。
+function exportReceiveCsv_(ym){
+  ym = ym || monthKeyNow_();
+  const orders = db.orders.filter(o=> (o.createdAtISO||'').slice(0,7) === ym)
+    .sort((a,b)=> (a.createdAtISO||'').localeCompare(b.createdAtISO||''));
+  if(!orders.length){ showToast('這個月份沒有叫貨紀錄可以匯出'); return; }
+  const esc = v=>{
+    if(typeof v === 'string' && /^[=+\-@]/.test(v)) v = "'" + v;
+    v = String(v==null ? '' : v);
+    return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v;
+  };
+  const rows = [['月份','訂單編號','下單時間','交貨日','供應商','品項代碼','品名','單位','訂購數量','訂購單價','訂購金額','實收數量','實收單價','實收金額','對帳狀態','差異說明']];
+  const bySup = {}; let ordTotal = 0, recTotal = 0, lines = 0;
+  orders.forEach(o=>{
+    const done = o.status==='done' && Array.isArray(o.received);
+    const hasDiff = done && o.received.some(r=>r && r.diff);
+    const status = done ? (hasDiff ? '完成（有差異）' : '完成收貨') : '已發送（尚未收貨）';
+    (o.items||[]).forEach((it,idx)=>{
+      const r = done ? o.received[idx] : null;
+      const ordAmt = money(it.qty * it.price);
+      const recAmt = r ? money(r.actualQty * r.actualPrice) : '';
+      let note = '';
+      if(r && r.diff){
+        const parts = [];
+        if(r.actualQty !== it.qty) parts.push('數量 訂' + it.qty + '／收' + r.actualQty);
+        if(r.actualPrice !== it.price) parts.push('單價 訂' + it.price + '／收' + r.actualPrice);
+        note = parts.join('；');
+      }
+      if(it.added) note = (note ? note + '；' : '') + '臨時追加';
+      rows.push([ym, o.id, o.createdAt||'', o.deliveryDate||'', o.supplierName||'', it.code||'', it.name, it.unit||'',
+        it.qty, it.price, ordAmt, r ? r.actualQty : '', r ? r.actualPrice : '', recAmt, status, note]);
+      ordTotal += ordAmt; lines++;
+      const k = o.supplierName||'';
+      if(!bySup[k]) bySup[k] = {ord:0, rec:0};
+      bySup[k].ord += ordAmt;
+      if(r){ recTotal += recAmt; bySup[k].rec += recAmt; }
+    });
+  });
+  rows.push([ym,'總計','','','','','','','','',ordTotal,'','',recTotal,'','']);
+  rows.push([]);
+  rows.push(['供應商小計','','','','','','','','','','訂購金額','','','實收金額']);
+  Object.keys(bySup).forEach(k=> rows.push([ym, '', '', '', k, '','','','','', bySup[k].ord, '','', bySup[k].rec]));
+  const csv = '\ufeff' + rows.map(r=>r.map(esc).join(',')).join('\r\n');
+  const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = '收貨報表_' + ym + '.csv';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 2000);
+  showToast('已匯出 ' + orders.length + ' 張訂單、' + lines + ' 筆品項');
 }
 
 // 匯出當月盤點報表（CSV，開頭加BOM讓Excel直接開啟中文不亂碼）
