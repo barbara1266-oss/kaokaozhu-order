@@ -374,6 +374,7 @@ input:focus{outline:none;box-shadow:0 0 0 3px rgba(192,57,31,.16)!important;bord
 .all-ok-btn{border-radius:999px;background:var(--gold-soft);color:#5C4418;border:none;padding:15px;box-shadow:inset 0 0 0 1px rgba(201,163,92,.55);}
 .confirm-recv-btn,.confirm-btn{border-radius:999px;background:var(--brand);box-shadow:var(--ember-glow);padding:17px;letter-spacing:.06em;}
 .icon-btn{border-radius:999px!important;border:none!important;background:var(--card)!important;box-shadow:var(--lift);}
+.icon-btn.dark-btn{background:var(--charcoal)!important;color:#fff!important;}
 .status-pill{border-radius:999px;}
 .status-sent{background:var(--gold-soft);color:#7A5A22;}
 .recv-tap{display:inline-block;float:right;background:var(--charcoal);color:#fff;border-radius:999px;padding:8px 16px;font-size:14px;}
@@ -733,7 +734,7 @@ let db = loadDB();
 let state = { currentSupplierId:null, activeTab:'order', itemViewMode:'list' };
 let cloudSyncTimer = null;
 
-const APP_VERSION = '2026.12.31-b'; // 前端版本號：每次更新請同步改這裡，出問題時店家可以回報畫面上的版本
+const APP_VERSION = '2026.12.31-c'; // 前端版本號：每次更新請同步改這裡，出問題時店家可以回報畫面上的版本
 document.addEventListener('DOMContentLoaded',()=>{ const v=document.getElementById('verText'); if(v) v.textContent='v'+APP_VERSION; });
 const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxYD6eazKvfp4GffLS2SNwtSuRBhhoS0DUXBt5to6rne6JhYSGzlCiiRZjDbng2oRSMRg/exec';
 // ===== 2026-10-14新增：雲端存取代碼 =====
@@ -3385,7 +3386,7 @@ function renderStock(){
         ? `<div style="font-size:12px;color:var(--gray);margin-top:2px;">上次解鎖：${escapeHtml(formatTaipeiTimeLocal_(lock.unlockedAt))}・${escapeHtml(lock.unlockedBy||'')}</div>`
         : '';
       const octWarn = month === '2026-10'
-        ? `<div style="font-size:12px;color:#9A3412;margin-top:4px;">⚠️ 2026-10 尚有 337 元差額待查清，建議查清後再鎖帳</div>`
+        ? `<div style="font-size:12px;color:#9A3412;margin-top:4px;">⚠️ 2026-10 尚有對帳差額待查清，建議查清後再鎖帳</div>`
         : '';
       lockBar.innerHTML = `<div class="card" style="background:#FFFBEB;border:1px solid #FDE68A;margin-bottom:10px;padding:12px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -3393,7 +3394,7 @@ function renderStock(){
             <div style="font-weight:700;color:#92400E;">📝 盤點中（尚未月結鎖定）</div>
             ${unlockHint}${octWarn}
           </div>
-          ${isStoreAdmin() ? `<button type="button" class="icon-btn" style="background:var(--charcoal);color:#fff;border:0;" onclick="lockMonthStock_('${month}')">🔒 鎖定此月盤點</button>` : ''}
+          ${isStoreAdmin() ? `<button type="button" class="icon-btn dark-btn" onclick="lockMonthStock_('${month}')">🔒 鎖定此月盤點</button>` : ''}
         </div>
       </div>`;
     }
@@ -3559,9 +3560,9 @@ async function lockMonthStock_(month){
     showToast(month + ' 已由其他裝置完成月結鎖定');
     return;
   }
-  // 2026-10 特別防呆（方案 A）：鎖定 2026-10 時多一次確認，提示 337 元差額尚未查清
+  // 2026-10 特別防呆（方案 A）：鎖定 2026-10 時多一次確認，提示對帳差額尚未查清
   if(month === '2026-10'){
-    const okOct = window.confirm('⚠️ 注意：2026-10 盤點金額與先前紀錄仍有 337 元差額尚未查清。\n\n在差額查清楚之前，建議暫時不要鎖定 2026-10。\n\n確定仍要繼續鎖定 2026-10 嗎？');
+    const okOct = window.confirm('⚠️ 注意：2026-10 盤點金額與先前紀錄仍有對帳差額尚未查清。\n\n在差額查清楚之前，建議暫時不要鎖定 2026-10。\n\n確定仍要繼續鎖定 2026-10 嗎？');
     if(!okOct) return;
   }
   const calc = computeMonthStockData_(month, hv);
