@@ -408,7 +408,7 @@ input:focus{outline:none;box-shadow:0 0 0 3px rgba(192,57,31,.16)!important;bord
     <h1 id="shopNameDisplay" style="white-space:nowrap;">🔥 燒酒烤烤豬</h1>
     <div class="sub"><span id="appSubDisplay">叫貨系統</span> <span class="readonly-badge">唯讀模式</span></div>
   </div>
-  <div class="role-pick" id="loggedInBar">
+  <div class="role-pick" id="loggedInBar" style="display:none;">
     <span id="loggedInLabel" style="color:#fff;font-size:13px;line-height:1.3;max-width:150px;"></span>
     <button onclick="doLogout()" style="background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25);
       border-radius:8px;padding:8px 12px;font-size:14px;white-space:nowrap;flex-shrink:0;">登出</button>
@@ -427,10 +427,14 @@ input:focus{outline:none;box-shadow:0 0 0 3px rgba(192,57,31,.16)!important;bord
   <div class="modal-sheet" style="border-radius:20px;max-width:340px;">
     <h3 style="text-align:center;">🔥 燒酒烤烤豬叫貨系統</h3>
     <div id="loginLoadingHint" style="text-align:center;color:var(--gray);font-size:13px;margin-bottom:10px;">資料載入中，請稍候…</div>
+    <div id="loginOfflineBox" style="display:none;background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;border-radius:12px;padding:12px;font-size:13px;line-height:1.6;margin-bottom:10px;text-align:center;">
+      <div id="loginOfflineMsg">無法連線至雲端，請確認網路連線後再試。</div>
+      <button type="button" class="icon-btn" style="width:100%;margin-top:8px;" onclick="retryInitialCloudConnect_()">重新連線</button>
+    </div>
     <div class="field-row"><label>帳號</label><input type="text" id="loginAccount" placeholder="請輸入帳號" inputmode="text" autocomplete="username" autocapitalize="off" autocorrect="off" spellcheck="false" onkeydown="if(event.key==='Enter')doLogin()"></div>
     <div class="field-row"><label>密碼</label><input type="password" id="loginPassword" placeholder="請輸入密碼" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"></div>
     <div id="loginError" style="color:var(--warn);font-size:13px;text-align:center;margin-bottom:8px;display:none;">帳號或密碼錯誤</div>
-    <button class="confirm-btn" onclick="doLogin()">登入</button>
+    <button class="confirm-btn" id="loginSubmitBtn" onclick="doLogin()">登入</button>
   </div>
 </div>
 
@@ -504,7 +508,7 @@ input:focus{outline:none;box-shadow:0 0 0 3px rgba(192,57,31,.16)!important;bord
     <button id="monthlyModeItem" class="on" onclick="setMonthlyMode('item')">逐筆列表</button>
     <button id="monthlyModeSum" onclick="setMonthlyMode('sum')">彙總報表</button>
   </div>
-  <button class="icon-btn" style="width:100%;margin-bottom:12px;" onclick="exportReceiveCsv_(document.getElementById('monthlyPicker').value)">📥 匯出這個月收貨報表（Excel 可開啟）</button>
+  <button class="icon-btn" id="exportMonthlyBtn" style="width:100%;margin-bottom:12px;" onclick="exportReceiveCsv_(document.getElementById('monthlyPicker').value)">📥 匯出這個月收貨報表（Excel 可開啟）</button>
   <div id="monthlyBody"></div>
 </section>
 
@@ -513,7 +517,8 @@ input:focus{outline:none;box-shadow:0 0 0 3px rgba(192,57,31,.16)!important;bord
   <div class="page-title">庫存盤點 <span class="cnt">改完自動儲存，不用另外按存檔</span></div>
   <div class="stock-month-row"><label for="stockMonth">盤點月份</label><input type="month" id="stockMonth" onchange="setStockMonth_(this.value)"></div>
   <div class="stock-month-hint" id="stockMonthHint"></div>
-  <button class="icon-btn" style="width:100%;margin-bottom:12px;" onclick="exportStockCsv_()">📥 匯出盤點報表（Excel 可開啟）</button>
+  <div id="stockLockBar"></div>
+  <button class="icon-btn" id="exportStockBtn" style="width:100%;margin-bottom:12px;" onclick="exportStockCsv_()">📥 匯出盤點報表（Excel 可開啟）</button>
   <div id="stockSummary"></div>
   <div class="stock-filter" id="stockFilter"></div>
   <div id="stockList"></div>
@@ -584,10 +589,6 @@ input:focus{outline:none;box-shadow:0 0 0 3px rgba(192,57,31,.16)!important;bord
       </div>
 
       <div class="page-title" style="margin-top:18px;">供應商管理</div>
-      <div class="card" id="importCard" style="display:none;">
-        <div style="font-size:13px;margin-bottom:8px;">客戶提供的完整供應商名單（23家、249項品項）已內建在系統裡，按下方按鈕一次匯入。已存在的供應商/品項不會重複新增，可以放心多按幾次。</div>
-        <button class="icon-btn" style="width:100%;" onclick="importFullSupplierList()">📥 一鍵匯入完整供應商名單</button>
-      </div>
       <div class="card" id="adminSupplierList"></div>
     </div>
   </details>
@@ -661,305 +662,7 @@ input:focus{outline:none;box-shadow:0 0 0 3px rgba(192,57,31,.16)!important;bord
    資料層：localStorage（真實部署後可換成後端API，介面呼叫不用大改）
    ========================================================= */
 
-const FULL_SUPPLIER_IMPORT = [
-  { name:'韓濟名味品有限公司-酒水', items:[
-    {name:'真露-青葡萄燒酒360ML', unit:'20瓶/箱', price:1980},
-    {name:'優格風味燒酒〔初飲初樂〕360ML', unit:'20瓶/箱', price:2080},
-    {name:'水蜜桃燒酒〔初飲初樂〕360ML', unit:'20瓶/箱', price:2050},
-    {name:'初飲初樂-蘋果', unit:'20瓶/箱', price:2000},
-    {name:'海太水梨汁238ML', unit:'72瓶/箱', price:1560},
-    {name:'海太葡萄汁238ML', unit:'72瓶/箱', price:1500},
-    {name:'CASS啤酒640ML', unit:'12瓶/箱', price:715},
-    {name:'JINRO真露復古風燒酒360ML', unit:'20瓶/箱', price:1900},
-    {name:'清露-蜂蜜梅子燒酒360ML', unit:'20瓶/箱', price:1700},
-    {name:'清露-蜂蜜芭樂燒酒360ML', unit:'20瓶/箱', price:1700},
-    {name:'韓國TERRA啤酒500ML', unit:'12瓶/箱', price:780},
-    {name:'SAERO初飲初樂新燒酒(九尾狐)', unit:'20瓶/箱', price:1610},
-    {name:'初飲初樂-荔枝燒酒360ML', unit:'20瓶/箱', price:2050},
-    {name:'清露-蜂蜜蘋果燒酒360ML', unit:'20瓶/箱', price:1700},
-  ]},
-  { name:'韓濟名味品有限公司-食材', items:[
-    {name:'芸豆罐頭', unit:'420g/罐', price:50},
-    {name:'湯醬油', unit:'1.7L/瓶', price:180},
-    {name:'韓國蘋果醋', unit:'1.8L/瓶', price:150},
-    {name:'歡滿醋', unit:'1.8L/瓶', price:161},
-    {name:'玉米麥芽糖', unit:'2.45k/瓶', price:160},
-    {name:'大州香油', unit:'1.8L/罐', price:620},
-    {name:'黃豆醬(味噌)', unit:'14kg/桶', price:1038},
-    {name:'蔬菜 調味醬(沾醬)', unit:'14kg/桶', price:968},
-    {name:'大象清境園(順昌)辣椒醬', unit:'桶', price:888},
-    {name:'梅子濃縮液', unit:'1050ml/罐', price:316},
-    {name:'韓式辣椒粉(細)', unit:'3kg/包', price:798},
-    {name:'頂極真味牛肉調味粉', unit:'1kg/包', price:220},
-    {name:'綜合海鮮調味粉', unit:'1kg/包', price:258},
-    {name:'不倒翁-乾麵', unit:'110g*5入/袋', price:440},
-    {name:'韓式胡椒粉', unit:'200g/包', price:132},
-    {name:'泡菜', unit:'10kg/箱', price:1050},
-    {name:'頂級韓國生蝦醬', unit:'1Kg/罐', price:339},
-    {name:'年糕條', unit:'1.8kg/包', price:189},
-    {name:'釜山甜不辣(魚板)', unit:'1kg/包', price:150},
-    {name:'頂極海苔絲', unit:'1kg/包', price:700},
-    {name:'LOTTE韓式火腿', unit:'340g/盒', price:85},
-    {name:'蜂蜜柚子茶', unit:'1瓶', price:302},
-    {name:'辛辣粉', unit:'罐', price:230},
-    {name:'3號陶鍋', unit:'一箱20個', price:2980},
-    {name:'黑麵醬', unit:'罐', price:320},
-    {name:'七甲拌涼麵', unit:'包', price:155},
-    {name:'清正魚露', unit:'1kg/瓶', price:150},
-    {name:'蘋果醬', unit:'950克罐', price:237},
-    {name:'石鍋拌飯(16cm)', unit:'個', price:510},
-    {name:'石鍋拌飯15公分', unit:'個', price:484},
-    {name:'辣牛肉（校洞）500克）', unit:'包', price:92.34},
-    {name:'芝心年糕條', unit:'包', price:190},
-    {name:'韓式專業豆腐條', unit:'包', price:25},
-    {name:'山菜（蕨菜干）', unit:'片', price:160},
-    {name:'蔘雞湯', unit:'包', price:190},
-    {name:'清淨園煎餅粉', unit:'1kg/12包/箱', price:75},
-    {name:'寬冬粉', unit:'公斤', price:126},
-  ]},
-  { name:'盛豐行', items:[
-    {name:'金牌啤酒', unit:'12瓶/箱', price:584},
-    {name:'18生', unit:'20瓶/箱', price:1340},
-    {name:'可樂-330ml', unit:'24瓶/箱', price:340},
-    {name:'雪碧-330ml', unit:'24瓶/箱', price:340},
-  ]},
-  { name:'寶強', items:[
-    {name:'白色毛巾抹布(長)', unit:'包', price:300},
-    {name:'黃色海綿菜瓜布', unit:'包', price:40},
-    {name:'B700 淺盒/蓋', unit:'組', price:250},
-    {name:'大捲廁所衛生紙', unit:'箱', price:500},
-    {name:'沙拉脫', unit:'罐', price:60},
-    {name:'漂白水', unit:'罐', price:65},
-    {name:'超力除油靈', unit:'箱', price:1200},
-    {name:'瓦斯罐', unit:'組', price:120},
-    {name:'保鮮膜(200尺)', unit:'條', price:70},
-    {name:'4兩內袋', unit:'包', price:35},
-    {name:'半斤內袋', unit:'包', price:35},
-    {name:'1斤內袋', unit:'包', price:35},
-    {name:'3斤內袋', unit:'包', price:35},
-    {name:'5斤內袋', unit:'包', price:35},
-    {name:'10斤內袋', unit:'包', price:35},
-    {name:'260湯碗', unit:'條', price:55},
-    {name:'260湯碗+蓋', unit:'組', price:80},
-    {name:'RBC03B黑色扣盒', unit:'箱', price:2550},
-    {name:'RBC03B扣盒中層', unit:'箱', price:1200},
-    {name:'1.5盎司醬料杯', unit:'組', price:110},
-    {name:'2盎司醬料杯(高)', unit:'組', price:100},
-    {name:'阿湯哥湯匙', unit:'包', price:40},
-    {name:'套筷', unit:'包', price:50},
-    {name:'擦手紙', unit:'箱', price:500},
-    {name:'濕紙巾(扁長)', unit:'箱', price:550},
-    {name:'9*9百盒餐巾紙', unit:'箱', price:430},
-    {name:'龍頭牌1斤背心袋(全白)', unit:'包', price:30},
-    {name:'龍頭牌5斤背心袋(全白)', unit:'包', price:30},
-    {name:'M-8-2牛皮紙袋', unit:'50入/捆', price:300},
-    {name:'黑色焦炭菜瓜布', unit:'包', price:100},
-    {name:'男用洗碗手套(素色8號半)', unit:'雙', price:50},
-    {name:'女用洗碗手套(雙色7號半)', unit:'雙', price:35},
-    {name:'紅垃圾袋(小)', unit:'捲', price:80},
-    {name:'灰垃圾袋(大)', unit:'袋', price:1375},
-    {name:'鋁箔紙', unit:'條', price:110},
-    {name:'手扒雞手套', unit:'盒', price:30},
-    {name:'塑膠牙籤單包裝', unit:'盒', price:200},
-    {name:'45*500大保鮮膜', unit:'捲', price:700},
-    {name:'紙試飲杯', unit:'條', price:15},
-    {name:'內場乳膠手套(L)', unit:'盒', price:300},
-    {name:'520紙碗/蓋', unit:'組', price:105},
-  ]},
-  { name:'巨無霸冰品', items:[
-    {name:'香草牛奶粉', unit:'20包/箱', price:4000},
-  ]},
-  { name:'綦盛號菜商', items:[
-    {name:'粉蔥', unit:'斤', price:105},
-    {name:'黃豆芽', unit:'斤', price:17},
-    {name:'冷凍毛豆', unit:'包', price:95},
-    {name:'糯米椒', unit:'斤', price:105},
-    {name:'無籽綠檸檬', unit:'斤', price:48},
-    {name:'紫洋蔥', unit:'斤', price:55},
-    {name:'紫高麗菜 (生菜沙拉)', unit:'斤', price:45},
-    {name:'西生菜 (生菜沙拉)', unit:'斤', price:92},
-    {name:'蘿蔓生菜 (生菜沙拉)', unit:'斤', price:125},
-    {name:'雞胸骨', unit:'斤', price:12},
-    {name:'白蘿蔔', unit:'斤', price:25},
-    {name:'紅蘿蔔', unit:'斤', price:25},
-    {name:'紅辣椒', unit:'斤', price:110},
-    {name:'綠辣椒', unit:'斤', price:110},
-    {name:'小辣椒', unit:'斤', price:115},
-    {name:'大蒜仁', unit:'斤', price:95},
-    {name:'小蒜仁', unit:'斤', price:75},
-    {name:'蒜泥 (斤/包)', unit:'斤', price:72},
-    {name:'鮮蚵', unit:'斤', price:135},
-    {name:'特大蛤蜊', unit:'斤', price:140},
-    {name:'蜆仔', unit:'斤', price:95},
-    {name:'高山高麗菜 (炸醬麵)', unit:'斤', price:35},
-    {name:'進口洋芋 (炸醬麵)', unit:'斤', price:45},
-    {name:'山東白菜 (部隊鍋)', unit:'斤', price:35},
-    {name:'金針菇 (部隊鍋)', unit:'包', price:15},
-    {name:'薑泥（部隊醬）', unit:'斤', price:90},
-    {name:'中華豆腐', unit:'盒', price:17},
-    {name:'板豆腐', unit:'板', price:60},
-    {name:'油菜', unit:'斤', price:32},
-    {name:'綠豆芽', unit:'斤', price:12},
-    {name:'小黃瓜', unit:'斤', price:60},
-    {name:'中薑', unit:'斤', price:170},
-    {name:'拉麵(細)', unit:'斤', price:40},
-    {name:'進口水菜', unit:'斤', price:50},
-    {name:'小韭菜', unit:'斤', price:108},
-    {name:'進口洋蔥', unit:'斤', price:33},
-    {name:'紅薯(地瓜)', unit:'斤', price:33},
-    {name:'杏鮑菇', unit:'斤', price:87},
-    {name:'生香菇', unit:'斤', price:140},
-    {name:'特大生香菇', unit:'斤', price:155},
-    {name:'鳳梨', unit:'斤', price:50},
-    {name:'蘋果', unit:'斤', price:20},
-    {name:'水梨', unit:'斤', price:110},
-    {name:'特大洋菇(盒)', unit:'斤', price:240},
-    {name:'洋菇(盒)', unit:'盒', price:98},
-    {name:'巴西里', unit:'斤', price:95},
-    {name:'進口准山', unit:'斤', price:142},
-    {name:'帶皮玉米筍', unit:'斤', price:75},
-    {name:'綠節瓜', unit:'斤', price:72},
-    {name:'大陸妹A', unit:'斤', price:43},
-    {name:'鮮絞肉', unit:'斤', price:110},
-    {name:'豬板油', unit:'斤', price:58},
-    {name:'大里肌', unit:'斤', price:158},
-    {name:'肩甲排 (不砍)', unit:'斤', price:110},
-    {name:'去皮五花肉(切0.2cm)', unit:'斤', price:190},
-    {name:'帶皮五花肉(切0.4cm)', unit:'斤', price:190},
-    {name:'去皮台灣紅蔥頭', unit:'兩', price:90},
-    {name:'去皮五花肉', unit:'斤', price:180},
-    {name:'小腸', unit:'斤', price:65},
-    {name:'肝連', unit:'斤', price:150},
-    {name:'大腸頭', unit:'條', price:146},
-    {name:'大腸', unit:'斤', price:65},
-    {name:'檸檬原汁（柚子醬）', unit:'1罐', price:160},
-    {name:'櫻花蝦', unit:'斤', price:620},
-  ]},
-  { name:'佩森肉舖', items:[
-    {name:'純淨五花肉切2.5公分', unit:'公斤', price:483},
-    {name:'純淨豬梅花', unit:'公斤', price:387},
-  ]},
-  { name:'台益食品行', items:[
-    {name:'海帶芽半斤1包', unit:'斤', price:250},
-  ]},
-  { name:'品饌股份有限公司', items:[
-    {name:'T9帶骨清腿', unit:'公斤', price:185},
-    {name:'T9去骨腿肉(去環)', unit:'公斤', price:230},
-  ]},
-  { name:'國豐商行有限公司', items:[
-    {name:'精鹽(台鹽)', unit:'1Kg/包', price:17},
-    {name:'沙拉油(大成)', unit:'18L/桶', price:1010},
-    {name:'細砂糖', unit:'1.8kg/包', price:70},
-    {name:'太白粉', unit:'斤', price:60},
-    {name:'米酒', unit:'瓶', price:15},
-    {name:'金蘭(淡色)醬油', unit:'1.5L/桶', price:115},
-    {name:'柴魚精(烹大師)', unit:'1Kg/盒', price:290},
-    {name:'烏斯特辣醬油(進口)', unit:'295ml/罐', price:160},
-    {name:'是拉叉辣椒醬', unit:'680g/罐', price:80},
-    {name:'洋香菜葉(小磨坊)(包)', unit:'250g/包', price:355},
-    {name:'起司片(紅.安佳)', unit:'條', price:345},
-    {name:'白芝麻(熟)', unit:'斤', price:105},
-    {name:'鮮味炒手', unit:'罐', price:160},
-    {name:'日本味霖', unit:'1.8L/桶', price:155},
-    {name:'雞粉(康寶)2.2kg', unit:'包', price:460},
-    {name:'蛤精粉', unit:'盒', price:270},
-    {name:'番茄醬(可果美)', unit:'桶', price:190},
-    {name:'味精', unit:'包', price:85},
-    {name:'蜂蜜', unit:'3KG/桶', price:145},
-    {name:'黑胡椒粉(小磨坊)', unit:'包', price:315},
-    {name:'墨西哥青椒 切片', unit:'桶', price:260},
-    {name:'白胡椒粉(小磨坊)', unit:'盒', price:155},
-    {name:'開陽', unit:'包', price:300},
-    {name:'耐炸酥油(美食家)', unit:'桶', price:950},
-    {name:'芥末醬(大)', unit:'罐', price:305},
-    {name:'玉米粒', unit:'桶', price:24},
-    {name:'米酒頭0.6L/瓶', unit:'瓶', price:155},
-    {name:'李錦記熊貓蠔油', unit:'瓶', price:85},
-    {name:'二砂糖', unit:'公斤', price:35},
-    {name:'冰糖細', unit:'公斤', price:160},
-    {name:'紅棗', unit:'600克包', price:65},
-    {name:'枸紀', unit:'600克包', price:220},
-    {name:'糖粉', unit:'450G包', price:40},
-    {name:'老抽', unit:'罐', price:105},
-    {name:'金蘭醬油膏', unit:'罐', price:50},
-    {name:'洗衣粉10公斤袋', unit:'袋', price:280},
-    {name:'桂冠沙拉（冷藏）500克', unit:'包', price:85},
-    {name:'鮮奶油-麥斯馬汀', unit:'瓶', price:115},
-    {name:'佶子醬（玉英牌）550克瓶', unit:'瓶', price:210},
-    {name:'香蒜粒（玻璃瓶）小磨坊29克', unit:'罐', price:45},
-    {name:'低筋麵粉', unit:'斤', price:35},
-    {name:'十穀米（3公斤/包）', unit:'包', price:425},
-    {name:'黑胡椒圓粒松賀450克', unit:'包', price:230},
-    {name:'太白粉風車25公斤', unit:'袋', price:1480},
-  ]},
-  { name:'日本火腿', items:[
-    {name:'濃厚豚骨白湯HK-18(10包/1公斤)', unit:'箱', price:1995},
-  ]},
-  { name:'春發成實業有限公司', items:[
-    {name:'五花肉不帶皮', unit:'kg', price:520},
-    {name:'梅花肉', unit:'kg', price:615},
-    {name:'松阪肉', unit:'kg', price:1304},
-  ]},
-  { name:'源鮮農業', items:[
-    {name:'圓葉芝麻葉/300g', unit:'包', price:480},
-    {name:'義大利綠精靈/600g', unit:'包', price:270},
-    {name:'紅捲萵苣/600g', unit:'包', price:270},
-    {name:'紅酸模/100g', unit:'盒', price:160},
-  ]},
-  { name:'究好豬', items:[
-    {name:'五花肉3mm-切尾', unit:'Kg', price:330},
-    {name:'梅花肉', unit:'KG', price:300},
-    {name:'松阪豬', unit:'KG', price:600},
-  ]},
-  { name:'米屋智農股份有限公司', items:[
-    {name:'大橋CAS好米(台南11號)', unit:'3kg/包', price:165},
-  ]},
-  { name:'聖興軒食品有限公司', items:[
-    {name:'德式香腸人造衣', unit:'包', price:255},
-    {name:'特製培根(切)', unit:'KG', price:229},
-    {name:'寶宏雙色絲', unit:'包', price:240},
-  ]},
-  { name:'蛋商', items:[
-    {name:'雞蛋(20斤)', unit:'箱', price:980},
-  ]},
-  { name:'裕賀食品股份有限公司(牛肉商)', items:[
-    {name:'美國台塑牛小排', unit:'公斤', price:647.62},
-    {name:'美國特選肩小排', unit:'公斤', price:619.05},
-    {name:'美國帶油胸腹火鍋片', unit:'公斤', price:280.95},
-  ]},
-  { name:'陞輝食品(小農)', items:[
-    {name:'小農松坂肉', unit:'kg', price:605},
-    {name:'運費', unit:'次', price:289},
-  ]},
-  { name:'開店大師企業股份有限公司', items:[
-    {name:'酥脆卡脆粉-1(7.5Kg/包-4包/箱)', unit:'箱', price:2228.14},
-    {name:'外沾粉0303-3(15kg/包-2包/箱)', unit:'箱', price:2142.86},
-  ]},
-  { name:'高麗國泡菜', items:[
-    {name:'韓式泡菜(2700克)', unit:'包', price:370},
-  ]},
-  { name:'黑芝麻醬', items:[
-    {name:'黑芝麻醬(3公斤/6桶)', unit:'箱', price:4336.98},
-  ]},
-  { name:'高雄水產', items:[
-    {name:'單凍透抽21/25', unit:'kg', price:490},
-    {name:'運費', unit:'次', price:300},
-  ]},
-  { name:'尚誠國際有限公司', items:[
-    {name:'9分半蛤蠣', unit:'斤', price:125},
-    {name:'大蜆', unit:'斤', price:100},
-    {name:'盒卷(一排3-5隻/盒)', unit:'盒', price:125},
-    {name:'魷魚清肉(10公斤)', unit:'箱', price:245},
-    {name:'珍珠魚卵(500g/盒)', unit:'盒', price:180},
-    {name:'松葉蟹膏(300g/包)', unit:'包', price:550},
-    {name:'北海道日本干貝-4S(51-60顆/盒)', unit:'Kg', price:1620},
-    {name:'南美白蝦50/60', unit:'盒', price:190},
-    {name:'天使紅蝦', unit:'盒', price:420},
-    {name:'草蝦370g/8P', unit:'盒', price:205},
-    {name:'薄鹽鯖魚(4kg/21p/箱)', unit:'Kg', price:400},
-    {name:'透抽21/25-片涷', unit:'片', price:3882},
-  ]},
-];
+// 2026-12-31（第一包）：供應商報價清單已移出網頁，不再內建於前端原始碼。
 
 /* 金額一律四捨五入成整數：建立/編輯單價、驗收加總都套用這個 */
 function money(n){ n = Number(n); return isNaN(n) ? 0 : Math.round(n); }
@@ -1030,7 +733,7 @@ let db = loadDB();
 let state = { currentSupplierId:null, activeTab:'order', itemViewMode:'list' };
 let cloudSyncTimer = null;
 
-const APP_VERSION = '2026.11.15-a'; // 前端版本號：每次更新請同步改這裡，出問題時店家可以回報畫面上的版本
+const APP_VERSION = '2026.12.31-b'; // 前端版本號：每次更新請同步改這裡，出問題時店家可以回報畫面上的版本
 document.addEventListener('DOMContentLoaded',()=>{ const v=document.getElementById('verText'); if(v) v.textContent='v'+APP_VERSION; });
 const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxYD6eazKvfp4GffLS2SNwtSuRBhhoS0DUXBt5to6rne6JhYSGzlCiiRZjDbng2oRSMRg/exec';
 // ===== 2026-10-14新增：雲端存取代碼 =====
@@ -1058,13 +761,15 @@ let tokenEntryResolve_ = null;   // 開門時等待代碼輸入完成用
   window.fetch = function(input, init){
     let g = '';
     try{ g = getGasUrl(); }catch(e){}
-    if(g && typeof input==='string' && input===g){
+    if(g && typeof input==='string' && (input===g || input.indexOf(g + '?')===0)){
       const t = getAccessToken_();
       if(t){
         if(init && init.method==='POST' && typeof init.body==='string' && init.body.charAt(0)==='{'){
           init = Object.assign({}, init, { body: '{"__t":' + JSON.stringify(t) + (init.body.length>2 ? ',' : '') + init.body.slice(1) });
         } else if(!init || !init.method || init.method==='GET'){
-          input = g + (g.indexOf('?')>=0 ? '&' : '?') + 't=' + encodeURIComponent(t);
+          if(!/[?&]t=/.test(input)){
+            input = input + (input.indexOf('?')>=0 ? '&' : '?') + 't=' + encodeURIComponent(t);
+          }
         }
       }
       return origFetch(input, init).then(r=>{
@@ -1220,7 +925,7 @@ function logAction(action, target, summary){
     summary: summary||'',
   });
 }
-function saveDB(){
+function saveDB(opts){
   try{
     localStorage.setItem(DB_KEY, JSON.stringify(db));
     setSyncStatus('local');
@@ -1229,7 +934,195 @@ function saveDB(){
   }
   try{ localStorage.setItem(PENDING_SYNC_KEY, '1'); }catch(e){} // 標記「這筆異動還沒送到雲端」，成功push後才清掉
   localChangeVersion++; // 記一筆「本機又變了」，push完成時用來判斷這次送出的是不是最新版本
+  if(!opts || !opts.keepHistoryCache) invalidateHistoryCache_();
   queueCloudSync();
+}
+
+/* ---------- 2026-12-31（第一包）：統一分月函式（依收貨完成日；無完成日則依交貨日） ---------- */
+function taipeiMonthKeyOfISO_(iso){
+  if(!iso) return '';
+  const d = new Date(iso);
+  if(isNaN(d)) return '';
+  const tw = new Date(d.getTime() + 8*3600000);
+  return tw.getUTCFullYear() + '-' + String(tw.getUTCMonth()+1).padStart(2,'0');
+}
+function formatTaipeiTimeLocal_(iso){
+  if(!iso) return '';
+  const d = new Date(iso);
+  if(isNaN(d)) return String(iso);
+  const tw = new Date(d.getTime() + 8*3600000);
+  const pad = n => String(n).padStart(2,'0');
+  return tw.getUTCFullYear() + '-' + pad(tw.getUTCMonth()+1) + '-' + pad(tw.getUTCDate())
+    + ' ' + pad(tw.getUTCHours()) + ':' + pad(tw.getUTCMinutes());
+}
+// 統一規則：有完成收貨時間 → 收貨完成日所屬月份；沒有完成日期 → 交貨日所屬月份；最後才保底下單日
+function orderMonth_(o){
+  if(!o) return '';
+  if(o.completedAtISO) return taipeiMonthKeyOfISO_(o.completedAtISO);
+  if(o.deliveryDate && /^\d{4}-\d{2}/.test(o.deliveryDate)) return o.deliveryDate.slice(0,7);
+  return taipeiMonthKeyOfISO_(o.createdAtISO || o.updatedAt);
+}
+
+/* ---------- 2026-12-31（第一包）：完整歷史記憶體暫存（不寫 localStorage、不併回 db、不送同步） ---------- */
+let historyCache_ = {
+  status: 'idle',    // 'idle' | 'loading' | 'ready' | 'error'
+  hasData: false,    // 是否已成功載入過至少一次（true 時背景重抓保留舊畫面不閃空、不跳頂）
+  stale: false,      // 背景同步或異動後標記為需靜默更新
+  refreshing: false, // 背景重抓進行中
+  error: '',
+  loadedAt: 0,
+  orders: [],        // 全部訂單（含封存、含 deletedAt 標記）
+  items: [],         // 全部品項（含 deletedAt 標記）
+  suppliers: [],     // 全部供應商（含 deletedAt 標記）
+  priceLog: [],      // 全部價格紀錄
+  monthLocks: {},    // { 'YYYY-MM': snapshot }
+  counts: null,
+};
+let historyFetchPromise_ = null;
+function invalidateHistoryCache_(){
+  if(historyCache_.hasData){
+    // 已有完整歷史畫面：只標記 stale，保留現有資料與 status='ready'，避免背景同步把畫面清空跳回頂端
+    historyCache_.stale = true;
+  } else if(historyCache_.status === 'ready' || historyCache_.status === 'error'){
+    historyCache_.status = 'idle';
+  }
+}
+async function ensureHistoryLoaded_(force){
+  const url = getGasUrl();
+  if(!url){
+    if(!historyCache_.hasData) historyCache_.status = 'error';
+    historyCache_.error = '尚未設定雲端同步網址，無法讀取完整歷史資料';
+    return false;
+  }
+  if(!force && historyCache_.status === 'ready' && !historyCache_.stale) return true;
+  if(historyFetchPromise_) return historyFetchPromise_;
+  if(!historyCache_.hasData){
+    historyCache_.status = 'loading';
+  }
+  historyCache_.refreshing = true;
+  historyCache_.error = '';
+  historyFetchPromise_ = (async ()=>{
+    try{
+      const ctrl = (typeof AbortController!=='undefined') ? new AbortController() : null;
+      const timer = setTimeout(()=>{ try{ ctrl && ctrl.abort(); }catch(e){} }, 25000);
+      const histUrl = url + (url.indexOf('?')>=0 ? '&' : '?') + 'mode=history';
+      const r = await fetch(histUrl, ctrl ? {signal: ctrl.signal} : undefined);
+      clearTimeout(timer);
+      const res = await r.json();
+      if(!res || !res.ok){
+        if(!historyCache_.hasData) historyCache_.status = 'error';
+        else historyCache_.stale = true;
+        historyCache_.error = friendlySyncReason_(res, null);
+        return false;
+      }
+      if(!res.historyComplete || !res.data){
+        if(!historyCache_.hasData) historyCache_.status = 'error';
+        else historyCache_.stale = true;
+        historyCache_.error = '後端尚未更新至支援完整歷史讀取的版本，暫不顯示金額';
+        return false;
+      }
+      const parsed = JSON.parse(res.data);
+      historyCache_.orders = Array.isArray(parsed.orders) ? parsed.orders : [];
+      historyCache_.items = Array.isArray(parsed.items) ? parsed.items : [];
+      historyCache_.suppliers = Array.isArray(parsed.suppliers) ? parsed.suppliers : [];
+      historyCache_.priceLog = Array.isArray(parsed.priceLog) ? parsed.priceLog : [];
+      historyCache_.monthLocks = (parsed.monthLocks && typeof parsed.monthLocks === 'object') ? parsed.monthLocks : {};
+      historyCache_.counts = parsed.counts || res.counts || null;
+      historyCache_.loadedAt = Date.now();
+      historyCache_.hasData = true;
+      historyCache_.stale = false;
+      historyCache_.status = 'ready';
+      historyCache_.error = '';
+      return true;
+    }catch(e){
+      if(!historyCache_.hasData) historyCache_.status = 'error';
+      else historyCache_.stale = true;
+      historyCache_.error = friendlySyncReason_(null, e);
+      return false;
+    }finally{
+      historyCache_.refreshing = false;
+      historyFetchPromise_ = null;
+    }
+  })();
+  return historyFetchPromise_;
+}
+// 2026-12-31（必修 2）：歷史資料抓完後的安全重畫——若使用者正在輸入框打字，延後至離開輸入框再畫；
+// 重畫時保留目前的捲動位置，避免盤點／月明細／單價紀錄頁跳回最上面。
+function scheduleSafeHistoryRerender_(){
+  if(isUserTyping_()){
+    renderAllDeferred_ = true;
+    return;
+  }
+  const savedY = window.scrollY || window.pageYOffset || 0;
+  if(state.activeTab === 'stock') renderStock();
+  else if(document.getElementById('page-monthly').classList.contains('active')) renderMonthlyView();
+  else if(state.activeTab === 'admin') renderAdmin();
+  if(savedY > 0) window.scrollTo(0, savedY);
+}
+// 唯讀檢視：以雲端完整歷史為底，只疊加「本機剛改還沒同步完」的最新數字（純記憶體，絕不改動 db 或寫入 localStorage）
+function getHistoryView_(){
+  let hasPending = false;
+  try{ hasPending = localStorage.getItem(PENDING_SYNC_KEY) === '1'; }catch(e){}
+  const delOrderIds = new Set((db.deletedOrderIds||[]).map(t=>t && t.id).filter(Boolean));
+  const delItemIds = new Set((db.deletedItemIds||[]).map(t=>t && t.id).filter(Boolean));
+  const delSupIds = new Set((db.deletedSupplierIds||[]).map(t=>t && t.id).filter(Boolean));
+
+  const ordersMap = new Map();
+  (historyCache_.orders||[]).forEach(o=>{ if(o && o.id) ordersMap.set(o.id, o); });
+  if(hasPending){
+    (db.orders||[]).forEach(o=>{
+      if(!o || !o.id) return;
+      const ex = ordersMap.get(o.id);
+      if(!ex || (o.updatedAt||EPOCH_ISO) > (ex.updatedAt||EPOCH_ISO)) ordersMap.set(o.id, o);
+    });
+  }
+  const orders = Array.from(ordersMap.values());
+  const activeOrders = orders.filter(o=> !o.deletedAt && !(hasPending && delOrderIds.has(o.id)));
+
+  const itemsMap = new Map();
+  (historyCache_.items||[]).forEach(it=>{ if(it && it.id) itemsMap.set(it.id, it); });
+  (db.items||[]).forEach(it=>{
+    if(!it || !it.id) return;
+    const ex = itemsMap.get(it.id);
+    if(!ex || (it.updatedAt||EPOCH_ISO) > (ex.updatedAt||EPOCH_ISO)) itemsMap.set(it.id, it);
+  });
+  const items = Array.from(itemsMap.values()).map(it=>{
+    if(hasPending && delItemIds.has(it.id) && !it.deletedAt) return Object.assign({}, it, {deletedAt: nowISO()});
+    return it;
+  });
+
+  const supMap = new Map();
+  (historyCache_.suppliers||[]).forEach(s=>{ if(s && s.id) supMap.set(s.id, s); });
+  (db.suppliers||[]).forEach(s=>{
+    if(!s || !s.id) return;
+    const ex = supMap.get(s.id);
+    if(!ex || (s.updatedAt||EPOCH_ISO) > (ex.updatedAt||EPOCH_ISO)) supMap.set(s.id, s);
+  });
+  const suppliers = Array.from(supMap.values()).map(s=>{
+    if(hasPending && delSupIds.has(s.id) && !s.deletedAt) return Object.assign({}, s, {deletedAt: nowISO()});
+    return s;
+  });
+
+  const plMap = new Map();
+  (historyCache_.priceLog||[]).forEach(l=>{ if(l && l.id) plMap.set(l.id, l); });
+  if(hasPending){
+    (db.priceLog||[]).forEach(l=>{ if(l && l.id && !plMap.has(l.id)) plMap.set(l.id, l); });
+  }
+  const priceLog = Array.from(plMap.values());
+  sortByTimeFieldDesc(priceLog, 'timeISO');
+
+  return {
+    orders,
+    activeOrders,
+    items,
+    suppliers,
+    priceLog,
+    monthLocks: historyCache_.monthLocks || {},
+    counts: historyCache_.counts,
+  };
+}
+function retryLoadHistoryForActiveView_(){
+  ensureHistoryLoaded_(true).then(()=>{ scheduleSafeHistoryRerender_(); });
 }
 // 2026-10-14新增：同步失敗的「原因」。之前失敗只顯示一句「雲端同步失敗」，店家看不懂
 // 是網路問題還是系統問題。這裡把原因轉成白話，顯示在同步狀態文字上。
@@ -1515,6 +1408,7 @@ function doPushToCloud(){
     if(cloudPushPending){ cloudPushPending = false; pushToCloud(); } // 排隊中還有新變更，馬上補送一次
   });
 }
+let cloudPullSucceeded_ = false;
 function pullFromCloud(showMsg){
   const url = getGasUrl();
   if(!url){ if(showMsg) showToast('尚未設定雲端網址'); return Promise.resolve(); }
@@ -1527,6 +1421,7 @@ function pullFromCloud(showMsg){
     if(res && res.ok && res.data){
       try{
         const remote = JSON.parse(res.data);
+        cloudPullSucceeded_ = true;
         try{ setTimeout(()=>onCloudOrdersConfirmed_((remote.orders||[]).map(o=>o.id)), 0); }catch(e){}
         let hasPendingLocalChanges = false;
         try{ hasPendingLocalChanges = !!localStorage.getItem(PENDING_SYNC_KEY); }catch(e){}
@@ -1538,7 +1433,7 @@ function pullFromCloud(showMsg){
           mergeRemoteIntoLocal(remote);
         } else {
           // 本機沒有待送出的異動，單純拿雲端最新狀態為準（例如全新裝置第一次打開，
-          // 這裡直接整包覆蓋，避免內建示範資料殘留跟真實資料混在一起）。
+          // 這裡直接整包覆蓋，避免殘留資料混在一起）。
           db = remote;
           // 2026-10-21：手機資料＝雲端資料，記下這個時間點。之後送出只送「這之後有變動」的部分。
           // 以前新裝置（或LINE／Safari各自的空間）第一次送出會把整包資料（200多KB）全送，雲端要處理很久。
@@ -1549,66 +1444,48 @@ function pullFromCloud(showMsg){
         sortByTimeFieldDesc(db.priceLog, 'timeISO');
         sortByTimeFieldDesc(db.actionLog, 'time');
         saveDBLocalOnly();
+        invalidateHistoryCache_();
         if(hasPendingLocalChanges) queueCloudSync(); // 合併完本機還有異動沒送出去，馬上補送一次，確定真的到雲端
-        // 雲端拉回來的資料可能是別的裝置還沒跑過修正的舊格式（例如舊版供應商
-        // 名稱、舊角色名稱、意外重複的供應商），這裡每次從雲端整包蓋回本機
-        // 之後都重新跑一次修正，不只是開頁面第一次載入時才跑。
-        migrateHanjiSplit();
         migrateRoles();
         mergeDuplicateSuppliers();
         applySettings();
+        updateLoginGateCloudState_();
         if(currentAccount){ renderAll(); renderLicenseBanner(); renderLicenseGate(); }
         setSyncStatus('synced');
         if(showMsg) showToast('已從雲端載入最新資料');
-      }catch(e){ lastSyncErrorReason_ = '雲端資料格式異常'; setSyncStatus('error'); }
+      }catch(e){ cloudPullSucceeded_ = false; lastSyncErrorReason_ = '雲端資料格式異常'; setSyncStatus('error'); updateLoginGateCloudState_(); }
     } else if(res && res.ok === false){
       // 2026-10-14修正「假綠燈」：後端回報失敗（ok:false）時，以前也顯示「已同步」，
       // 店家會以為資料沒問題。現在如實顯示失敗與原因。
+      cloudPullSucceeded_ = false;
       lastSyncErrorReason_ = friendlySyncReason_(res, null);
       setSyncStatus('error');
+      updateLoginGateCloudState_();
       if(showMsg) showToast('雲端回報異常：' + lastSyncErrorReason_);
     } else {
+      cloudPullSucceeded_ = true;
       setSyncStatus('synced'); // 雲端還沒有資料（ok:true但沒有data），代表這是第一次，維持本機現有內容
+      updateLoginGateCloudState_();
       if(showMsg) showToast('雲端尚無資料，將以目前本機資料為準');
     }
-  }).catch((e)=>{ lastSyncErrorReason_ = friendlySyncReason_(null, e); setSyncStatus('error'); if(showMsg) showToast('雲端連線失敗'); });
+  }).catch((e)=>{ cloudPullSucceeded_ = false; lastSyncErrorReason_ = friendlySyncReason_(null, e); setSyncStatus('error'); updateLoginGateCloudState_(); if(showMsg) showToast('雲端連線失敗'); });
 }
 function saveDBLocalOnly(){
   try{ localStorage.setItem(DB_KEY, JSON.stringify(db)); }catch(e){}
 }
 
+// 2026-12-31（第一包）：移出內建示範供應商、品項與預設帳號，新裝置連不上雲端時不帶出假資料與預設帳密。
 function seedDB(){
-  const suppliers = [
-    {id:'s1', name:'綦盛號菜商', freq:12},
-    {id:'s2', name:'國豐商行有限公司', freq:9},
-    {id:'s3', name:'寶強', freq:6},
-    {id:'s4', name:'韓濟名味品有限公司-食材', freq:8},
-    {id:'s5', name:'佩森肉舖', freq:5},
-    {id:'s6', name:'源鮮農業', freq:4},
-    {id:'s7', name:'尚誠國際有限公司', freq:7},
-  ];
-  const items = [
-    {id:'i1', supplierId:'s1', code:'B02031', name:'雞胸骨', unit:'斤', price:12},
-    {id:'i2', supplierId:'s1', code:'B02062', name:'綠豆芽', unit:'斤', price:12},
-    {id:'i3', supplierId:'s1', code:'B02013', name:'金菇', unit:'包', price:14},
-    {id:'i4', supplierId:'s1', code:'B02017', name:'黃豆芽', unit:'斤', price:17},
-    {id:'i5', supplierId:'s2', code:'C02006', name:'米酒', unit:'瓶', price:15},
-    {id:'i6', supplierId:'s2', code:'C02001', name:'精鹽(台鹽)', unit:'1Kg/包', price:17},
-    {id:'i7', supplierId:'s3', code:'E01017', name:'龍頭牌5斤背心袋', unit:'包', price:30},
-    {id:'i8', supplierId:'s4', code:'OI299-24090037', name:'韓式專業豆腐條', unit:'塊', price:25},
-    {id:'i9', supplierId:'s5', code:'M001', name:'五花肉片', unit:'斤', price:180},
-    {id:'i10', supplierId:'s1', code:'V001', name:'高山高麗菜 (炸醬麵)', unit:'斤', price:35},
-  ];
   return {
-    suppliers, items,
+    suppliers: [],
+    items: [],
     cart:{},              // {supplierId:{itemId:qty}}
     orders:[],            // 送出後的訂單
     priceLog:[],
+    actionLog:[],
     lastOrderBySupplier:{},
     currentRole: ROLES[0],
-    accounts: [
-      {id:'u1', account:'admin', password:'0000', role:'維護專員', name:'系統管理'},
-    ],
+    accounts: [],
     settings: { shopName:'燒酒烤烤豬', appSub:'叫貨系統', favicon:null, bgPattern:null },
     license: {
       activationDate: new Date().toISOString(),
@@ -1665,12 +1542,13 @@ function normalizeDbShape(){
     db.license = { activationDate:new Date().toISOString(), trialDays:7, status:'trial',
       paidThroughDate:null, setupFee:8000, monthlyFee:500, freeMonthsFirstYear:6, billingCycle:'年繳' };
   }
-  if(!db.accounts || !Array.isArray(db.accounts) || db.accounts.length===0){
-    db.accounts = [{id:'u1', account:'admin', password:'0000', role:'維護專員', name:'系統管理'}];
-  }
+  if(!Array.isArray(db.accounts)) db.accounts = [];
   if(!Array.isArray(db.suppliers)) db.suppliers = [];
   if(!Array.isArray(db.items)) db.items = [];
   if(!Array.isArray(db.orders)) db.orders = [];
+  db.suppliers = db.suppliers.filter(s=>s && !s.deletedAt);
+  db.items = db.items.filter(it=>it && !it.deletedAt);
+  db.orders = db.orders.filter(o=>o && !o.deletedAt);
   if(!Array.isArray(db.priceLog)) db.priceLog = [];
   if(!Array.isArray(db.actionLog)) db.actionLog = []; // 2026-10-01新增：統一操作紀錄（誰、什麼時候、做了什麼），同步到後台試算表的「操作紀錄」分頁
   if(!db.cart || typeof db.cart!=='object') db.cart = {};
@@ -1718,12 +1596,20 @@ normalizeDbShape();
 function mergeRecordsWithTombstones(localArr, remoteArr, localTombstones, remoteTombstones){
   const remoteTomb = remoteTombstones||[], localTomb = localTombstones||[];
   const combinedTomb = new Map();
-  localTomb.forEach(t=>{ if(t && t.id) combinedTomb.set(t.id, t.deletedAt||EPOCH_ISO); });
-  remoteTomb.forEach(t=>{
+  const putTomb = t=>{
     if(!t || !t.id) return;
+    const dt = String(t.deletedAt || EPOCH_ISO);
     const cur = combinedTomb.get(t.id);
-    if(!cur || (t.deletedAt||EPOCH_ISO) > cur) combinedTomb.set(t.id, t.deletedAt||EPOCH_ISO);
-  });
+    if(!cur || dt > cur.deletedAt){
+      const entry = { id: t.id, deletedAt: dt };
+      if(t.deletedBy) entry.deletedBy = t.deletedBy;
+      combinedTomb.set(t.id, entry);
+    } else if(t.deletedBy && !cur.deletedBy){
+      cur.deletedBy = t.deletedBy;
+    }
+  };
+  localTomb.forEach(putTomb);
+  remoteTomb.forEach(putTomb);
   const localMap = new Map((localArr||[]).map(r=>[r.id, r]));
   const remoteMap = new Map((remoteArr||[]).map(r=>[r.id, r]));
   const allIds = new Set([...localMap.keys(), ...remoteMap.keys()]);
@@ -1733,11 +1619,12 @@ function mergeRecordsWithTombstones(localArr, remoteArr, localTombstones, remote
     let winner;
     if(lr && rr) winner = ((lr.updatedAt||EPOCH_ISO) >= (rr.updatedAt||EPOCH_ISO)) ? lr : rr;
     else winner = lr || rr;
-    const deletedAt = combinedTomb.get(id);
-    if(deletedAt && winner && deletedAt > (winner.updatedAt||EPOCH_ISO)) return; // 刪除比任何一邊的異動都新，維持刪除
+    const tomb = combinedTomb.get(id);
+    if(tomb && winner && tomb.deletedAt >= (winner.updatedAt||EPOCH_ISO)) return;
+    if(winner && winner.deletedAt) return;
     if(winner) merged.push(winner);
   });
-  return { merged, tombstones: Array.from(combinedTomb, ([id,deletedAt])=>({id,deletedAt})) };
+  return { merged, tombstones: Array.from(combinedTomb.values()) };
 }
 // 訂單／異動紀錄：只會新增或更新，不會被刪除，所以不用墓碑，單純用id比對取異動時間較新的那筆，
 // 並把只存在單一邊的記錄也留下來（避免漏掉另一台裝置新產生的訂單/紀錄）。
@@ -2011,12 +1898,53 @@ function checkSession(){
     return acc || null;
   }catch(e){ return null; }
 }
+function hasSyncedAccounts_(){
+  return Array.isArray(db.accounts) && db.accounts.length > 0;
+}
+function updateLoginGateCloudState_(){
+  const box = document.getElementById('loginOfflineBox');
+  const msg = document.getElementById('loginOfflineMsg');
+  const accIn = document.getElementById('loginAccount');
+  const pwIn = document.getElementById('loginPassword');
+  const btn = document.getElementById('loginSubmitBtn');
+  const blocked = !!getGasUrl() && !hasSyncedAccounts_();
+  if(box) box.style.display = blocked ? 'block' : 'none';
+  if(msg && blocked){
+    msg.textContent = lastSyncErrorReason_
+      ? ('無法連線至雲端（' + lastSyncErrorReason_ + '），請確認網路後重試。')
+      : '無法連線至雲端，尚未取得帳號資料，請確認網路連線後重試。';
+  }
+  if(accIn) accIn.disabled = blocked;
+  if(pwIn) pwIn.disabled = blocked;
+  if(btn) btn.disabled = blocked;
+}
+async function retryInitialCloudConnect_(){
+  const hint = document.getElementById('loginLoadingHint');
+  if(hint){ hint.textContent = '重新連線至雲端中，請稍候…'; hint.style.display = ''; }
+  if(getGasUrl()){
+    if(!getAccessToken_()) await ensureAccessTokenAtEntry_();
+    await pullFromCloud(false);
+    if(lastPullNeedAuth_ && (await verifyTokenRaw_(getAccessToken_())) === 'bad'){
+      setAccessToken_('');
+      await promptTokenAtEntry_(false);
+      await pullFromCloud(false);
+    }
+  }
+  if(hint) hint.style.display = 'none';
+  updateLoginGateCloudState_();
+  if(hasSyncedAccounts_()) initLogin();
+}
 function initLogin(){
   const acc = checkSession();
   if(acc){
     loginAsAccount(acc, false);
   } else {
+    const bar = document.getElementById('loggedInBar');
+    if(bar) bar.style.display = 'none';
+    const lbl = document.getElementById('loggedInLabel');
+    if(lbl) lbl.textContent = '';
     document.getElementById('loginGate').classList.add('show');
+    updateLoginGateCloudState_();
   }
 }
 // 2026-10-02新增：密碼改用SHA-256雜湊存放，不再是明文。looksHashed_用來判斷
@@ -2030,6 +1958,10 @@ async function hashPassword_(plain){
   return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
 }
 async function doLogin(){
+  if(getGasUrl() && !hasSyncedAccounts_()){
+    updateLoginGateCloudState_();
+    return;
+  }
   const account = document.getElementById('loginAccount').value.trim();
   const password = document.getElementById('loginPassword').value.trim();
   // 帳號不分大小寫（手機輸入常常會被自動大寫第一個字），密碼維持區分大小寫
@@ -2054,12 +1986,14 @@ async function doLogin(){
     // 修改「之前」就已經打開頁面，本機記憶體裡還是舊的帳號清單、雲端已經
     // 是最新的了。這裡偷偷重新拉一次雲端最新資料再比對一次，避免使用者
     // 被「資料還沒同步」誤導成「帳號密碼打錯」。
-    const btn = document.querySelector('#loginGate .confirm-btn');
+    const btn = document.getElementById('loginSubmitBtn') || document.querySelector('#loginGate .confirm-btn');
     if(btn){ btn.disabled = true; btn.textContent = '確認中…'; }
     // 網路狀況不好時fetch可能一直吊著不回應，最多等8秒就放棄重試，
     // 不要讓使用者被卡在「確認中…」按鈕動不了。
     await Promise.race([ pullFromCloud(false), new Promise(r=>setTimeout(r, 8000)) ]);
     if(btn){ btn.disabled = false; btn.textContent = '登入'; }
+    updateLoginGateCloudState_();
+    if(!hasSyncedAccounts_()) return;
     acc = await tryMatch();
   }
   if(!acc){
@@ -2076,6 +2010,8 @@ function loginAsAccount(acc, persistSession){
     localStorage.setItem(SESSION_KEY, JSON.stringify({accountId:acc.id, expiresAt}));
   }
   document.getElementById('loginGate').classList.remove('show');
+  const bar = document.getElementById('loggedInBar');
+  if(bar) bar.style.display = 'flex';
   document.getElementById('loggedInLabel').textContent = `👤 ${acc.name}（${acc.role}）`;
   applyRole();
   renderAll();
@@ -2086,9 +2022,14 @@ function loginAsAccount(acc, persistSession){
 function doLogout(){
   localStorage.removeItem(SESSION_KEY);
   currentAccount = null;
+  const bar = document.getElementById('loggedInBar');
+  if(bar) bar.style.display = 'none';
+  const lbl = document.getElementById('loggedInLabel');
+  if(lbl) lbl.textContent = '';
   document.getElementById('loginAccount').value='';
   document.getElementById('loginPassword').value='';
   document.getElementById('loginGate').classList.add('show');
+  updateLoginGateCloudState_();
 }
 function applyRole(){
   document.body.classList.toggle('readonly', isReadonly());
@@ -2328,17 +2269,22 @@ function addItemFromManage(){
   saveDB(); renderItemManage(); renderItemList();
   showToast('已新增品項');
 }
+function deleteTimestampAfter_(refISO){
+  const now = nowISO();
+  if(!refISO || now > refISO) return now;
+  const t = Date.parse(refISO);
+  return isNaN(t) ? now : new Date(t + 1000).toISOString();
+}
 function deleteItem(itemId){
   if(!isStoreAdmin()) return;
   const deletedItem = db.items.find(i=>i.id===itemId);
   if(!deletedItem) return;
-  // 2026-10-02新增：品項刪除原本是「點了就刪、沒有二次確認」，跟訂單刪除（已有
-  // 二次確認）的安全等級不一致，手機上列表密集很容易手滑點到。補上跟刪除訂單
-  // 同樣規格的確認視窗，說清楚刪了什麼、後果是什麼。
-  const okDel = window.confirm(`確定要刪除這個品項嗎？此動作無法復原。\n\n品項：${deletedItem.name}\n單價：NTD ${deletedItem.price} / ${deletedItem.unit}`);
+  const okDel = window.confirm(`確定要刪除這個品項嗎？\n\n品項：${deletedItem.name}\n單價：NTD ${deletedItem.price} / ${deletedItem.unit}\n\n（畫面將隱藏，過去盤點與後台資料會保留）`);
   if(!okDel) return;
+  const deletedAt = deleteTimestampAfter_(deletedItem.updatedAt);
+  const deletedBy = currentAccount ? `${currentAccount.name||currentAccount.account}（${currentAccount.role}）` : '';
   db.items = db.items.filter(i=>i.id!==itemId);
-  db.deletedItemIds.push({id:itemId, deletedAt:nowISO()}); // 記錄刪除時間，多裝置合併同步時才不會被舊裝置復活
+  db.deletedItemIds.push({id:itemId, deletedAt, deletedBy});
   for(const sid in db.cart){
     if(!(itemId in db.cart[sid])) continue;
     delete db.cart[sid][itemId];
@@ -2350,7 +2296,7 @@ function deleteItem(itemId){
     logAction('刪除品項', s?s.name:'', deletedItem.name);
   }
   saveDB(); renderItemList(); updateCheckoutBar(); renderSupplierList(); renderAdmin();
-  showToast('已刪除品項');
+  showToast('已隱藏品項（後台保留紀錄）');
 }
 function quickReorder(){
   if(isReadonly()) return;
@@ -2837,11 +2783,42 @@ function orderAmount(o){
   return o.items.reduce((s,it)=>s+it.qty*it.price,0);
 }
 function renderMonthlyView(){
+  const savedY = window.scrollY || window.pageYOffset || 0;
   const ym = document.getElementById('monthlyPicker').value;
   const wrap = document.getElementById('monthlyBody');
+  const expBtn = document.getElementById('exportMonthlyBtn');
   if(!ym){ wrap.innerHTML='<div class="empty">請先選擇月份</div>'; return; }
-  const orders = db.orders.filter(o => (o.createdAtISO||'').slice(0,7) === ym);
-  if(orders.length===0){ wrap.innerHTML='<div class="empty">這個月份沒有叫貨紀錄</div>'; return; }
+  if(!historyCache_.hasData){
+    if(historyCache_.status === 'idle'){
+      wrap.innerHTML = '<div class="empty">完整歷史資料載入中，請稍候…</div>';
+      if(expBtn) expBtn.disabled = true;
+      ensureHistoryLoaded_(false).then(()=>{ scheduleSafeHistoryRerender_(); });
+      return;
+    }
+    if(historyCache_.status === 'loading'){
+      wrap.innerHTML = '<div class="empty">完整歷史資料載入中，請稍候…</div>';
+      if(expBtn) expBtn.disabled = true;
+      return;
+    }
+    if(historyCache_.status === 'error'){
+      if(expBtn) expBtn.disabled = true;
+      wrap.innerHTML = `<div class="card" style="background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;line-height:1.7;">
+        <div style="font-weight:700;margin-bottom:4px;">⚠️ 無法取得完整歷史資料</div>
+        <div style="font-size:13px;">${escapeHtml(historyCache_.error||'連線異常')}。為避免月份統計金額不完整，目前不顯示金額。</div>
+        <button type="button" class="icon-btn" style="width:100%;margin-top:10px;" onclick="retryLoadHistoryForActiveView_()">重新載入完整資料</button>
+      </div>`;
+      return;
+    }
+  }
+  // 已有歷史資料但標記為 stale：保留現有畫面不動，靜默背景重抓，抓完安全替換
+  if(historyCache_.stale && !historyCache_.refreshing){
+    ensureHistoryLoaded_(false).then(ok=>{ if(ok) scheduleSafeHistoryRerender_(); });
+  }
+  if(expBtn) expBtn.disabled = false;
+  const hv = getHistoryView_();
+  // 2026-12-31（第一包）：統一依收貨完成日分月（無完成日期依交貨日），並排除已刪除訂單
+  const orders = hv.activeOrders.filter(o => orderMonth_(o) === ym);
+  if(orders.length===0){ wrap.innerHTML='<div class="empty">這個月份沒有叫貨紀錄（依收貨日／交貨日分月）</div>'; return; }
 
   if(monthlyMode==='item'){
     let total = 0;
@@ -2849,7 +2826,7 @@ function renderMonthlyView(){
       const amt = orderAmount(o);
       total += amt;
       return `<div class="order-card">
-        <div class="row1"><div><div class="oid">${o.id}・${o.createdAt}</div>
+        <div class="row1"><div><div class="oid">${o.id}・下單 ${o.createdAt}${o.completedAt?`・收貨 ${o.completedAt}`:(o.deliveryDate?`・交貨 ${o.deliveryDate}`:'')}</div>
         <div class="oname">${escapeHtml(o.supplierName)}</div></div>
         <span class="status-pill ${o.status==='done'?'status-done':'status-sent'}">${o.status==='done'?'已完成':'已發送'}</span></div>
         <div style="text-align:right;font-size:15px;font-weight:700;margin-top:6px;">NTD ${amt.toFixed(0)}</div>
@@ -2876,6 +2853,7 @@ function renderMonthlyView(){
       本月總計（共${orders.length}筆）　NTD ${grand.toFixed(0)}</div>`;
     wrap.innerHTML = html;
   }
+  if(savedY > 0) window.scrollTo(0, savedY);
 }
 
 function renderReceive(){
@@ -3242,19 +3220,15 @@ function autoUpdatePricesFromReceive_(o, received, skipItemIds){
    - 當月沒進貨：用最近一次有進貨那個月的平均單價；從沒進過貨：用品項目前單價
    - 盤點數量按月份留存（item.stockByMonth），當月的數字也同步寫回 item.stockQty（相容舊畫面） */
 let stockFilterSupplier = 'all';
-function monthKeyNow_(){ const d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
-function monthKeyOfISO_(iso){ if(!iso) return ''; const d=new Date(iso); if(isNaN(d)) return ''; return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'); }
-function orderReceiveMonth_(o){
-  if(o.completedAtISO) return monthKeyOfISO_(o.completedAtISO);
-  if(o.deliveryDate && /^\d{4}-\d{2}/.test(o.deliveryDate)) return o.deliveryDate.slice(0,7);
-  return monthKeyOfISO_(o.updatedAt || o.createdAtISO);
-}
-// 每個品項、每個月份的實收合計 {itemId:{'2026-10':{amt,qty}}}
-function buildPurchaseStats_(){
+function monthKeyNow_(){ return taipeiMonthKeyOfISO_(new Date().toISOString()); }
+function monthKeyOfISO_(iso){ return taipeiMonthKeyOfISO_(iso); }
+function orderReceiveMonth_(o){ return orderMonth_(o); }
+// 每個品項、每個月份的實收合計 {itemId:{'2026-10':{amt,qty}}}（僅計未刪除且已收貨訂單）
+function buildPurchaseStats_(ordersSource){
   const st = {};
-  (db.orders||[]).forEach(o=>{
-    if(o.status!=='done' || !Array.isArray(o.received)) return;
-    const mk = orderReceiveMonth_(o); if(!mk) return;
+  (ordersSource || []).forEach(o=>{
+    if(!o || o.deletedAt || o.status!=='done' || !Array.isArray(o.received)) return;
+    const mk = orderMonth_(o); if(!mk) return;
     o.received.forEach((r,idx)=>{
       const it = (o.items||[])[idx]; if(!it || !it.itemId || !r) return;
       const q = Number(r.actualQty)||0, p = Number(r.actualPrice)||0;
@@ -3282,6 +3256,51 @@ function stockQtyFor_(item, month){
   if(month === monthKeyNow_()) return Number(item.stockQty)||0;
   return 0;
 }
+function priceSourceLabel_(src, from){
+  if(src === 'month') return '本月實收加權平均';
+  if(src === 'prev') return `沿用 ${Number(String(from||'').slice(5))} 月平均`;
+  if(src === 'item') return '本月沒進貨，用品項單價';
+  return '尚無單價';
+}
+// 計算某月完整盤點快照（供鎖定與未鎖定顯示共用，計算範圍與公式維持原版不變）
+function computeMonthStockData_(month, hv){
+  const stats = buildPurchaseStats_(hv.activeOrders);
+  const supById = {};
+  (hv.suppliers||[]).forEach(s=>{ if(s && s.id) supById[s.id] = s; });
+  // 有效品項全部納入；已刪除品項只要在這個月有盤點數量，也一併保留計算（歷史不蒸發）
+  const relevantItems = (hv.items||[]).filter(it=> it && (!it.deletedAt || stockQtyFor_(it, month) > 0));
+  let grand = 0;
+  const bySup = {};
+  const supNameById = {};
+  const snapshotItems = [];
+  relevantItems.forEach(it=>{
+    const q = stockQtyFor_(it, month);
+    const ap = avgPriceFor_(it, month, stats);
+    const s = supById[it.supplierId];
+    const sname = s ? s.name : '';
+    if(it.supplierId && sname) supNameById[it.supplierId] = sname;
+    if(!q) return;
+    const amt = money(q * ap.price);
+    grand += amt;
+    const supKey = sname || '未分類供應商';
+    bySup[supKey] = (bySup[supKey]||0) + amt;
+    snapshotItems.push({
+      itemId: it.id,
+      code: it.code || '',
+      name: it.name || '',
+      supplierId: it.supplierId || '',
+      supplierName: sname,
+      unit: it.unit || '',
+      stockQty: q,
+      avgPrice: ap.price,
+      priceSrc: ap.src,
+      priceFrom: ap.from || '',
+      amount: amt,
+      deleted: !!it.deletedAt,
+    });
+  });
+  return { stats, supById, relevantItems, grand: money(grand), bySup, snapshotItems };
+}
 // 月初前5天補輸入的多半是上個月的盤點，所以預設顯示上個月；其他日子預設本月。隨時可用上方月份切換
 function stockDefaultMonth_(){
   const d = new Date();
@@ -3290,6 +3309,7 @@ function stockDefaultMonth_(){
 }
 function setStockMonth_(v){ state.stockMonth = v || stockDefaultMonth_(); renderStock(); }
 function renderStock(){
+  const savedY = window.scrollY || window.pageYOffset || 0;
   if(!state.stockMonth) state.stockMonth = stockDefaultMonth_();
   const month = state.stockMonth;
   const monthInput = document.getElementById('stockMonth');
@@ -3298,44 +3318,166 @@ function renderStock(){
   if(hintEl){ const hm = month.split('-'); hintEl.textContent = month === monthKeyNow_()
     ? `目前輸入 ${hm[0]}年${Number(hm[1])}月（本月）盤點`
     : `目前輸入 ${hm[0]}年${Number(hm[1])}月盤點，要輸入本月請切換上方月份`; }
+
+  const lockBar = document.getElementById('stockLockBar');
+  const expBtn = document.getElementById('exportStockBtn');
+  const sumEl = document.getElementById('stockSummary');
   const filterWrap = document.getElementById('stockFilter');
-  filterWrap.innerHTML = `<button class="${stockFilterSupplier==='all'?'on':''}" onclick="setStockFilter('all')">全部</button>` +
-    db.suppliers.map(s=>`<button class="${stockFilterSupplier===s.id?'on':''}" onclick="setStockFilter('${s.id}')">${escapeHtml(s.name)}</button>`).join('');
-  const stats = buildPurchaseStats_();
-  // 本月盤存總額＋各供應商小計（總額永遠算全部品項，不受下方篩選影響）
-  let grand = 0; const bySup = {};
-  db.items.forEach(it=>{
-    const q = stockQtyFor_(it, month); if(!q) return;
-    const v = money(q * avgPriceFor_(it, month, stats).price);
-    grand += v; bySup[it.supplierId] = (bySup[it.supplierId]||0) + v;
-  });
-  const [yy, mm] = month.split('-');
-  const supRows = db.suppliers.filter(s=>bySup[s.id]).sort((a,b)=>bySup[b.id]-bySup[a.id])
-    .map(s=>`<div class="ss-row"><span>${escapeHtml(s.name)}</span><span>NTD ${money(bySup[s.id]).toLocaleString()}</span></div>`).join('');
-  document.getElementById('stockSummary').innerHTML = `<div class="stock-summary">
-      <div class="ss-label">${yy}年${Number(mm)}月 盤存總金額</div>
-      <div class="ss-total">NTD ${money(grand).toLocaleString()}</div>
-      <div class="ss-note">盤點數量 × 當月平均進貨單價（實收加權平均）</div>
-      ${supRows ? `<details class="ss-detail"><summary>依供應商看小計</summary>${supRows}</details>` : '<div class="ss-note">這個月還沒有輸入盤點數量</div>'}
-    </div>`;
   const wrap = document.getElementById('stockList');
-  const items = db.items.filter(i=> stockFilterSupplier==='all' || i.supplierId===stockFilterSupplier)
+
+  if(!historyCache_.hasData){
+    if(historyCache_.status === 'idle'){
+      if(lockBar) lockBar.innerHTML = '';
+      if(expBtn) expBtn.disabled = true;
+      sumEl.innerHTML = '<div class="empty">完整歷史資料載入中，請稍候…</div>';
+      filterWrap.innerHTML = '';
+      wrap.innerHTML = '';
+      ensureHistoryLoaded_(false).then(()=>{ scheduleSafeHistoryRerender_(); });
+      return;
+    }
+    if(historyCache_.status === 'loading'){
+      if(lockBar) lockBar.innerHTML = '';
+      if(expBtn) expBtn.disabled = true;
+      sumEl.innerHTML = '<div class="empty">完整歷史資料載入中，請稍候…</div>';
+      filterWrap.innerHTML = '';
+      wrap.innerHTML = '';
+      return;
+    }
+    if(historyCache_.status === 'error'){
+      if(lockBar) lockBar.innerHTML = '';
+      if(expBtn) expBtn.disabled = true;
+      filterWrap.innerHTML = '';
+      wrap.innerHTML = '';
+      sumEl.innerHTML = `<div class="card" style="background:#FEF2F2;border:1px solid #FECACA;color:#991B1B;line-height:1.7;">
+        <div style="font-weight:700;margin-bottom:4px;">⚠️ 無法取得完整歷史資料，暫不顯示盤存金額</div>
+        <div style="font-size:13px;">${escapeHtml(historyCache_.error||'雲端連線失敗')}。為避免缺漏舊訂單導致盤點單價算錯，目前不顯示推估金額。</div>
+        <button type="button" class="icon-btn" style="width:100%;margin-top:10px;" onclick="retryLoadHistoryForActiveView_()">重新載入完整資料</button>
+      </div>`;
+      return;
+    }
+  }
+  // 已有歷史資料但標記為 stale：保留現有清單與捲動位置，靜默背景重抓後再安全替換
+  if(historyCache_.stale && !historyCache_.refreshing){
+    ensureHistoryLoaded_(false).then(ok=>{ if(ok) scheduleSafeHistoryRerender_(); });
+  }
+
+  const wasDetailOpen = !!(sumEl && sumEl.querySelector && sumEl.querySelector('.ss-detail[open]'));
+  if(expBtn) expBtn.disabled = false;
+  const hv = getHistoryView_();
+  const lock = hv.monthLocks && hv.monthLocks[month];
+  const isLocked = !!(lock && lock.status === 'locked');
+  const [yy, mm] = month.split('-');
+
+  // ---------- 鎖定狀態列（畫面依角色顯示鎖定／解鎖按鈕，叫貨者與營運唯讀不顯示） ----------
+  if(lockBar){
+    if(isLocked){
+      lockBar.innerHTML = `<div class="card" style="background:#F0FDF4;border:1px solid #BBF7D0;margin-bottom:10px;padding:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:700;color:#166534;">🔒 ${yy}年${Number(mm)}月 已月結鎖定</div>
+            <div style="font-size:12px;color:#15803D;margin-top:2px;">鎖定時間：${escapeHtml(formatTaipeiTimeLocal_(lock.lockedAt))}・${escapeHtml(lock.lockedBy||'')}（後續改單價不影響此月金額）</div>
+          </div>
+          ${isStoreAdmin() ? `<button type="button" class="icon-btn" style="color:var(--warn);border-color:#FECACA;" onclick="unlockMonthStock_('${month}')">🔓 解除鎖定</button>` : ''}
+        </div>
+      </div>`;
+    } else {
+      const unlockHint = (lock && lock.status === 'unlocked' && lock.unlockedAt)
+        ? `<div style="font-size:12px;color:var(--gray);margin-top:2px;">上次解鎖：${escapeHtml(formatTaipeiTimeLocal_(lock.unlockedAt))}・${escapeHtml(lock.unlockedBy||'')}</div>`
+        : '';
+      const octWarn = month === '2026-10'
+        ? `<div style="font-size:12px;color:#9A3412;margin-top:4px;">⚠️ 2026-10 尚有 337 元差額待查清，建議查清後再鎖帳</div>`
+        : '';
+      lockBar.innerHTML = `<div class="card" style="background:#FFFBEB;border:1px solid #FDE68A;margin-bottom:10px;padding:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div>
+            <div style="font-weight:700;color:#92400E;">📝 盤點中（尚未月結鎖定）</div>
+            ${unlockHint}${octWarn}
+          </div>
+          ${isStoreAdmin() ? `<button type="button" class="icon-btn" style="background:var(--charcoal);color:#fff;border:0;" onclick="lockMonthStock_('${month}')">🔒 鎖定此月盤點</button>` : ''}
+        </div>
+      </div>`;
+    }
+  }
+
+  // ---------- 情況 A：已月結鎖定 → 直接讀快照，絕不重算 ----------
+  if(isLocked){
+    const snapItems = Array.isArray(lock.items) ? lock.items : [];
+    const snapBySup = lock.bySupplier || {};
+    const supRows = Object.keys(snapBySup).filter(k=>snapBySup[k]).sort((a,b)=>snapBySup[b]-snapBySup[a])
+      .map(k=>`<div class="ss-row"><span>${escapeHtml(k)}</span><span>NTD ${money(snapBySup[k]).toLocaleString()}</span></div>`).join('');
+    sumEl.innerHTML = `<div class="stock-summary">
+      <div class="ss-label">${yy}年${Number(mm)}月 盤存總金額（已月結鎖定）</div>
+      <div class="ss-total">NTD ${money(lock.totalAmount).toLocaleString()}</div>
+      <div class="ss-note">依月結鎖定快照顯示（共 ${snapItems.length} 項），修改單價或補單不影響此月</div>
+      ${supRows ? `<details class="ss-detail"${wasDetailOpen?' open':''}><summary>依供應商看小計</summary>${supRows}</details>` : '<div class="ss-note">這個月沒有盤點項目</div>'}
+    </div>`;
+    // 供應商篩選清單（以快照裡出現的供應商為主）
+    const supList = [];
+    const seenSup = {};
+    snapItems.forEach(it=>{
+      const sid = it.supplierId || ('_n_' + (it.supplierName||''));
+      if(!seenSup[sid]){ seenSup[sid] = true; supList.push({id: sid, name: it.supplierName||'未分類供應商'}); }
+    });
+    if(stockFilterSupplier !== 'all' && !seenSup[stockFilterSupplier]) stockFilterSupplier = 'all';
+    filterWrap.innerHTML = `<button class="${stockFilterSupplier==='all'?'on':''}" onclick="setStockFilter('all')">全部</button>` +
+      supList.map(s=>`<button class="${stockFilterSupplier===s.id?'on':''}" onclick="setStockFilter('${escapeHtml(s.id)}')">${escapeHtml(s.name)}</button>`).join('');
+
+    const filtered = snapItems.filter(it=> stockFilterSupplier==='all' || (it.supplierId || ('_n_' + (it.supplierName||''))) === stockFilterSupplier);
+    if(filtered.length === 0){ wrap.innerHTML = '<div class="empty">這個月結快照沒有符合篩選的品項</div>'; if(savedY > 0) window.scrollTo(0, savedY); return; }
+    wrap.innerHTML = filtered.map(it=>{
+      const srcTxt = priceSourceLabel_(it.priceSrc, it.priceFrom);
+      return `<div class="stock-row">
+        <div class="top"><div><div class="name">${escapeHtml(it.name)}${it.deleted?' <span style="font-size:11px;color:var(--gray);">（已隱藏品項）</span>':''}</div>
+        <div class="meta">${escapeHtml(it.code||'—')} · ${escapeHtml(it.supplierName||'')}</div></div></div>
+        <div class="grid2">
+          <div class="mini-field"><label>鎖定單價 NTD／${escapeHtml(it.unit)}</label>
+            <input type="number" value="${it.avgPrice}" disabled></div>
+          <div class="mini-field"><label>${Number(mm)}月結餘（已鎖定）</label>
+            <input type="number" value="${it.stockQty}" disabled></div>
+        </div>
+        <div class="stock-value">${it.stockQty} × NTD ${it.avgPrice}（${srcTxt}）＝ <b>NTD ${money(it.amount).toLocaleString()}</b></div>
+      </div>`;
+    }).join('');
+    if(savedY > 0) window.scrollTo(0, savedY);
+    return;
+  }
+
+  // ---------- 情況 B：未鎖定 → 用完整歷史資料即時計算（公式與範圍不變） ----------
+  const calc = computeMonthStockData_(month, hv);
+  const visibleSupIds = new Set();
+  calc.relevantItems.forEach(it=>{ if(it.supplierId) visibleSupIds.add(it.supplierId); });
+  const filterSups = (hv.suppliers||[]).filter(s=> s && (!s.deletedAt || visibleSupIds.has(s.id)));
+  if(stockFilterSupplier !== 'all' && !filterSups.some(s=>s.id===stockFilterSupplier)) stockFilterSupplier = 'all';
+  filterWrap.innerHTML = `<button class="${stockFilterSupplier==='all'?'on':''}" onclick="setStockFilter('all')">全部</button>` +
+    filterSups.map(s=>`<button class="${stockFilterSupplier===s.id?'on':''}" onclick="setStockFilter('${s.id}')">${escapeHtml(s.name)}${s.deletedAt?'（已隱藏）':''}</button>`).join('');
+
+  const supRows = Object.keys(calc.bySup).filter(k=>calc.bySup[k]).sort((a,b)=>calc.bySup[b]-calc.bySup[a])
+    .map(k=>`<div class="ss-row"><span>${escapeHtml(k)}</span><span>NTD ${money(calc.bySup[k]).toLocaleString()}</span></div>`).join('');
+  sumEl.innerHTML = `<div class="stock-summary">
+      <div class="ss-label">${yy}年${Number(mm)}月 盤存總金額</div>
+      <div class="ss-total">NTD ${money(calc.grand).toLocaleString()}</div>
+      <div class="ss-note">盤點數量 × 當月平均進貨單價（完整歷史實收加權平均）</div>
+      ${supRows ? `<details class="ss-detail"${wasDetailOpen?' open':''}><summary>依供應商看小計</summary>${supRows}</details>` : '<div class="ss-note">這個月還沒有輸入盤點數量</div>'}
+    </div>`;
+
+  const items = calc.relevantItems.filter(i=> stockFilterSupplier==='all' || i.supplierId===stockFilterSupplier)
     .sort((a,b)=> a.supplierId===b.supplierId ? (a.sortIndex||0)-(b.sortIndex||0) : String(a.supplierId||'').localeCompare(String(b.supplierId||'')));
-  if(items.length===0){ wrap.innerHTML='<div class="empty">沒有品項</div>'; return; }
+  if(items.length===0){ wrap.innerHTML='<div class="empty">沒有品項</div>'; if(savedY > 0) window.scrollTo(0, savedY); return; }
   wrap.innerHTML = items.map(it=>{
-    const s = db.suppliers.find(x=>x.id===it.supplierId);
-    const myLogs = db.priceLog.filter(l=>l.itemId===it.id);
+    const s = calc.supById[it.supplierId];
+    const myLogs = (hv.priceLog||[]).filter(l=>l.itemId===it.id);
     const q = stockQtyFor_(it, month);
-    const ap = avgPriceFor_(it, month, stats);
-    const srcTxt = ap.src==='month' ? '本月實收加權平均' : ap.src==='prev' ? `沿用 ${Number(ap.from.slice(5))} 月平均` : ap.src==='item' ? '本月沒進貨，用品項單價' : '尚無單價';
+    const ap = avgPriceFor_(it, month, calc.stats);
+    const srcTxt = priceSourceLabel_(ap.src, ap.from);
+    const isDel = !!it.deletedAt;
     return `<div class="stock-row">
-      <div class="top"><div><div class="name">${escapeHtml(it.name)}</div>
+      <div class="top"><div><div class="name">${escapeHtml(it.name)}${isDel?' <span style="font-size:11px;color:var(--gray);">（已隱藏品項）</span>':''}</div>
       <div class="meta">${escapeHtml(it.code||'—')} · ${escapeHtml(s?.name||'')}</div></div></div>
       <div class="grid2">
         <div class="mini-field"><label>單價 NTD／${escapeHtml(it.unit)}</label>
-          <input type="number" step="any" inputmode="decimal" value="${it.price}" ${isStoreAdmin()?'':'disabled'} onchange="updateItemPrice('${it.id}', this.value); showSaved('${it.id}')"></div>
-        <div class="mini-field"><label>${Number(month.slice(5))}月結餘（盤點數量）</label>
-          <input type="number" step="any" value="${q||''}" placeholder="0" ${isReadonly()?'disabled':''} onchange="updateStockQty('${it.id}', this.value); showSaved('${it.id}')"></div>
+          <input type="number" step="any" inputmode="decimal" value="${it.price}" ${(isStoreAdmin() && !isDel)?'':'disabled'} onchange="updateItemPrice('${it.id}', this.value); showSaved('${it.id}')"></div>
+        <div class="mini-field"><label>${Number(mm)}月結餘（盤點數量）</label>
+          <input type="number" step="any" value="${q||''}" placeholder="0" ${(isReadonly() || isDel)?'disabled':''} onchange="updateStockQty('${it.id}', this.value); showSaved('${it.id}')"></div>
       </div>
       <div class="stock-value" id="sv-${it.id}">${q ? `${q} × NTD ${ap.price}（${srcTxt}）＝ <b>NTD ${money(q*ap.price).toLocaleString()}</b>` : `平均單價 NTD ${ap.price}（${srcTxt}）`}</div>
       <div id="saved-${it.id}" style="font-size:11px;color:var(--ok);margin-top:4px;height:14px;"></div>
@@ -3345,6 +3487,7 @@ function renderStock(){
       </div>` : ''}
     </div>`;
   }).join('');
+  if(savedY > 0) window.scrollTo(0, savedY);
 }
 function showSaved(itemId){
   const el = document.getElementById('saved-'+itemId);
@@ -3359,29 +3502,138 @@ function toggleItemHistory(itemId){
 function setStockFilter(id){ stockFilterSupplier=id; renderStock(); }
 function updateStockQty(itemId, val){
   if(isReadonly()) return; // 唯讀身份不可修改盤點數量（欄位已disabled，這裡再擋一次避免被繞過）
+  const month = state.stockMonth || stockDefaultMonth_();
+  const lock = historyCache_.monthLocks && historyCache_.monthLocks[month];
+  if(lock && lock.status === 'locked'){ showToast('這個月份已月結鎖定，無法修改'); return; }
   const item = db.items.find(i=>i.id===itemId);
   if(!item) return;
-  const month = state.stockMonth || stockDefaultMonth_();
   const q = parseFloat(val)||0;
   if(!item.stockByMonth || typeof item.stockByMonth!=='object') item.stockByMonth = {};
   item.stockByMonth[month] = q;
   if(month === monthKeyNow_()) item.stockQty = q; // 當月的數字同步寫回（相容舊畫面）
   item.updatedAt = nowISO();
-  saveDB();
-  // 只更新這一格的金額和最上方總額，不重畫整個清單（正在輸入下一格的不會被洗掉）
-  const stats = buildPurchaseStats_(); const ap = avgPriceFor_(item, month, stats);
+  // 同步更新記憶體暫存中該品項的數量，避免每輸入一格就重抓完整歷史
+  const hItem = (historyCache_.items||[]).find(i=>i && i.id===itemId);
+  if(hItem){
+    if(!hItem.stockByMonth || typeof hItem.stockByMonth!=='object') hItem.stockByMonth = {};
+    hItem.stockByMonth[month] = q;
+    if(month === monthKeyNow_()) hItem.stockQty = q;
+    hItem.updatedAt = item.updatedAt;
+  }
+  saveDB({ keepHistoryCache: true });
+  // 用完整歷史重算這一格與最上方總額（不重畫整個清單，避免打斷輸入）
+  if(historyCache_.status !== 'ready') return;
+  const hv = getHistoryView_();
+  const calc = computeMonthStockData_(month, hv);
+  const ap = avgPriceFor_(item, month, calc.stats);
+  const srcTxt = priceSourceLabel_(ap.src, ap.from);
   const el = document.getElementById('sv-'+itemId);
-  if(el) el.innerHTML = q ? `${q} × NTD ${ap.price} ＝ <b>NTD ${money(q*ap.price).toLocaleString()}</b>` : `平均單價 NTD ${ap.price}`;
+  if(el) el.innerHTML = q ? `${q} × NTD ${ap.price}（${srcTxt}）＝ <b>NTD ${money(q*ap.price).toLocaleString()}</b>` : `平均單價 NTD ${ap.price}（${srcTxt}）`;
   const sum = document.getElementById('stockSummary');
-  if(sum){ let grand=0; db.items.forEach(it=>{ const qq=stockQtyFor_(it, month); if(qq) grand += money(qq*avgPriceFor_(it, month, stats).price); });
-    const t = sum.querySelector('.ss-total'); if(t) t.textContent = 'NTD ' + money(grand).toLocaleString(); }
+  if(sum){
+    const t = sum.querySelector('.ss-total'); if(t) t.textContent = 'NTD ' + money(calc.grand).toLocaleString();
+  }
 }
 
-// 2026-11-15新增：匯出收貨報表（CSV，BOM讓Excel直接開啟）。範圍＝該月份下單的所有訂單（跟「整月叫貨明細」同一套月份判斷）。
-// 已完成收貨的單：顯示訂購量／實收量、訂購單價／實收單價與實收金額；還沒收貨的單：只顯示訂購資料，實收欄位留白，不計入實收總額。
-function exportReceiveCsv_(ym){
+// ---------- 2026-12-31（第一包）：月結盤點鎖定／解除鎖定 ----------
+async function lockMonthStock_(month){
+  if(!isStoreAdmin()){ showToast('只有管理者與維護專員能執行月結鎖定'); return; }
+  const url = getGasUrl();
+  if(!url){ showToast('尚未設定雲端同步網址，無法鎖定'); return; }
+  // 若本機仍有未送出異動（例如剛打完盤點數量），先確認同步到雲端
+  let hasPending = false;
+  try{ hasPending = localStorage.getItem(PENDING_SYNC_KEY) === '1'; }catch(e){}
+  if(hasPending){
+    showToast('正在同步最新盤點數量，請稍候…');
+    const pushed = await pushOnce_();
+    if(!pushed){ showToast('本機尚有資料未同步完成，請等同步成功後再鎖定'); return; }
+    try{ localStorage.removeItem(PENDING_SYNC_KEY); updatePendingSyncBanner_(); }catch(e){}
+  }
+  // 建議 3：鎖定前一律強制重抓最新完整歷史，避免用到其他裝置更新前的舊數字定格
+  showToast('正在核對雲端最新完整資料…');
+  const okLoad = await ensureHistoryLoaded_(true);
+  if(!okLoad){ showToast('無法取得最新完整歷史資料，已取消鎖定'); return; }
+  const hv = getHistoryView_();
+  if(hv.monthLocks && hv.monthLocks[month] && hv.monthLocks[month].status === 'locked'){
+    renderStock();
+    showToast(month + ' 已由其他裝置完成月結鎖定');
+    return;
+  }
+  // 2026-10 特別防呆（方案 A）：鎖定 2026-10 時多一次確認，提示 337 元差額尚未查清
+  if(month === '2026-10'){
+    const okOct = window.confirm('⚠️ 注意：2026-10 盤點金額與先前紀錄仍有 337 元差額尚未查清。\n\n在差額查清楚之前，建議暫時不要鎖定 2026-10。\n\n確定仍要繼續鎖定 2026-10 嗎？');
+    if(!okOct) return;
+  }
+  const calc = computeMonthStockData_(month, hv);
+  const ok = window.confirm(
+    `確定要鎖定 ${month} 月結盤點嗎？\n\n盤點品項：${calc.snapshotItems.length} 項\n盤存總金額：NTD ${money(calc.grand).toLocaleString()}\n\n鎖定後此月金額將定格存檔，日後改單價或補收貨不影響此月報表，且會記錄於操作紀錄。`
+  );
+  if(!ok) return;
+  try{
+    showToast('正在鎖定月結盤點…');
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type':'text/plain;charset=utf-8'},
+      body: JSON.stringify({
+        __monthLockAction: 'lock',
+        month,
+        snapshot: {
+          totalAmount: calc.grand,
+          bySupplier: calc.bySup,
+          items: calc.snapshotItems,
+        },
+        actor: currentAccount ? { id: currentAccount.id, account: currentAccount.account, name: currentAccount.name, role: currentAccount.role } : null,
+      }),
+    });
+    const res = await r.json();
+    if(!res || !res.ok){ showToast('鎖定失敗：' + friendlySyncReason_(res, null)); return; }
+    historyCache_.monthLocks[month] = res.lock;
+    renderStock();
+    showSyncSuccessBanner_(`已完成 ${month} 月結鎖定（已留存操作紀錄）`);
+  }catch(e){
+    showToast('鎖定失敗：' + friendlySyncReason_(null, e));
+  }
+}
+
+async function unlockMonthStock_(month){
+  if(!isStoreAdmin()){ showToast('只有管理者與維護專員能解除月結鎖定'); return; }
+  const url = getGasUrl();
+  if(!url){ showToast('尚未設定雲端同步網址，無法解鎖'); return; }
+  const lock = historyCache_.monthLocks && historyCache_.monthLocks[month];
+  const prevTxt = lock ? `（目前鎖定總額 NTD ${money(lock.totalAmount).toLocaleString()}）` : '';
+  const ok = window.confirm(`確定要解除 ${month} 的月結鎖定嗎？${prevTxt}\n\n解鎖後可重新修改盤點數量並重算金額，此解鎖動作會永久寫入操作紀錄。`);
+  if(!ok) return;
+  const reason = window.prompt(`請輸入解除 ${month} 鎖定的原因（選填，將寫入操作紀錄）：`, '');
+  if(reason === null) return; // 按取消則中止解鎖
+  try{
+    showToast('正在解除月結鎖定…');
+    const r = await fetch(url, {
+      method: 'POST',
+      headers: {'Content-Type':'text/plain;charset=utf-8'},
+      body: JSON.stringify({
+        __monthLockAction: 'unlock',
+        month,
+        reason: String(reason||'').trim(),
+        actor: currentAccount ? { id: currentAccount.id, account: currentAccount.account, name: currentAccount.name, role: currentAccount.role } : null,
+      }),
+    });
+    const res = await r.json();
+    if(!res || !res.ok){ showToast('解鎖失敗：' + friendlySyncReason_(res, null)); return; }
+    if(res.lock) historyCache_.monthLocks[month] = res.lock;
+    renderStock();
+    showSyncSuccessBanner_(`已解除 ${month} 月結鎖定（已留存操作紀錄）`);
+  }catch(e){
+    showToast('解鎖失敗：' + friendlySyncReason_(null, e));
+  }
+}
+
+// 2026-12-31（第一包）：匯出收貨報表改讀完整歷史，且統一依收貨完成日分月（無完成日期依交貨日），排除已刪除訂單。
+async function exportReceiveCsv_(ym){
   ym = ym || monthKeyNow_();
-  const orders = db.orders.filter(o=> (o.createdAtISO||'').slice(0,7) === ym)
+  const okHist = await ensureHistoryLoaded_(false);
+  if(!okHist){ showToast('無法取得完整歷史資料，為避免報表不完整已取消匯出'); return; }
+  const hv = getHistoryView_();
+  const orders = hv.activeOrders.filter(o=> orderMonth_(o) === ym)
     .sort((a,b)=> (a.createdAtISO||'').localeCompare(b.createdAtISO||''));
   if(!orders.length){ showToast('這個月份沒有叫貨紀錄可以匯出'); return; }
   const esc = v=>{
@@ -3389,7 +3641,7 @@ function exportReceiveCsv_(ym){
     v = String(v==null ? '' : v);
     return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v;
   };
-  const rows = [['月份','訂單編號','下單時間','交貨日','供應商','品項代碼','品名','單位','訂購數量','訂購單價','訂購金額','實收數量','實收單價','實收金額','對帳狀態','差異說明']];
+  const rows = [['月份','訂單編號','下單時間','交貨日','收貨完成時間','供應商','品項代碼','品名','單位','訂購數量','訂購單價','訂購金額','實收數量','實收單價','實收金額','對帳狀態','差異說明']];
   const bySup = {}; let ordTotal = 0, recTotal = 0, lines = 0;
   orders.forEach(o=>{
     const done = o.status==='done' && Array.isArray(o.received);
@@ -3407,7 +3659,7 @@ function exportReceiveCsv_(ym){
         note = parts.join('；');
       }
       if(it.added) note = (note ? note + '；' : '') + '臨時追加';
-      rows.push([ym, o.id, o.createdAt||'', o.deliveryDate||'', o.supplierName||'', it.code||'', it.name, it.unit||'',
+      rows.push([ym, o.id, o.createdAt||'', o.deliveryDate||'', o.completedAt||'', o.supplierName||'', it.code||'', it.name, it.unit||'',
         it.qty, it.price, ordAmt, r ? r.actualQty : '', r ? r.actualPrice : '', recAmt, status, note]);
       ordTotal += ordAmt; lines++;
       const k = o.supplierName||'';
@@ -3416,10 +3668,10 @@ function exportReceiveCsv_(ym){
       if(r){ recTotal += recAmt; bySup[k].rec += recAmt; }
     });
   });
-  rows.push([ym,'總計','','','','','','','','',ordTotal,'','',recTotal,'','']);
+  rows.push([ym,'總計','','','','','','','','','',ordTotal,'','',recTotal,'','']);
   rows.push([]);
-  rows.push(['供應商小計','','','','','','','','','','訂購金額','','','實收金額']);
-  Object.keys(bySup).forEach(k=> rows.push([ym, '', '', '', k, '','','','','', bySup[k].ord, '','', bySup[k].rec]));
+  rows.push(['供應商小計','','','','','','','','','','','訂購金額','','','實收金額']);
+  Object.keys(bySup).forEach(k=> rows.push([ym, '', '', '', '', k, '','','','','', bySup[k].ord, '','', bySup[k].rec]));
   const csv = '\ufeff' + rows.map(r=>r.map(esc).join(',')).join('\r\n');
   const blob = new Blob([csv], {type:'text/csv;charset=utf-8'});
   const url = URL.createObjectURL(blob);
@@ -3430,29 +3682,46 @@ function exportReceiveCsv_(ym){
   showToast('已匯出 ' + orders.length + ' 張訂單、' + lines + ' 筆品項');
 }
 
-// 匯出當月盤點報表（CSV，開頭加BOM讓Excel直接開啟中文不亂碼）
-function exportStockCsv_(){
+// 匯出當月盤點報表（已月結鎖定直接匯出快照；未鎖定以完整歷史計算）
+async function exportStockCsv_(){
   const month = state.stockMonth || stockDefaultMonth_();
-  const stats = buildPurchaseStats_();
+  const okHist = await ensureHistoryLoaded_(false);
+  if(!okHist){ showToast('無法取得完整歷史資料，為避免金額算錯已取消匯出'); return; }
+  const hv = getHistoryView_();
   const esc = v=>{
     if(typeof v === 'string' && /^[=+\-@]/.test(v)) v = "'" + v;
     v = String(v==null ? '' : v);
     return /[",\n\r]/.test(v) ? '"' + v.replace(/"/g,'""') + '"' : v;
   };
-  const supIdx = id=>{ const i = db.suppliers.findIndex(x=>x.id===id); return i<0 ? 9999 : i; };
-  const sorted = db.items.slice().sort((a,b)=> supIdx(a.supplierId)-supIdx(b.supplierId) || (a.sortIndex||0)-(b.sortIndex||0));
+  const lock = hv.monthLocks && hv.monthLocks[month];
   const rows = [['盤點月份','供應商','品項代碼','品名','單位','盤點數量','平均單價','單價來源','金額']];
-  const bySup = {}; let total = 0, n = 0;
-  sorted.forEach(it=>{
-    const q = stockQtyFor_(it, month); if(!q) return;
-    const ap = avgPriceFor_(it, month, stats);
-    const amt = money(q * ap.price);
-    const s = db.suppliers.find(x=>x.id===it.supplierId);
-    const sname = s ? s.name : '';
-    const src = ap.src==='month' ? '當月實收加權平均' : ap.src==='prev' ? ('沿用'+Number(ap.from.slice(5))+'月平均') : ap.src==='item' ? '品項單價' : '尚無單價';
-    rows.push([month, sname, it.code||'', it.name, it.unit||'', q, ap.price, src, amt]);
-    total += amt; n++; bySup[sname] = (bySup[sname]||0) + amt;
-  });
+  let bySup = {}, total = 0, n = 0;
+
+  if(lock && lock.status === 'locked'){
+    const snapItems = Array.isArray(lock.items) ? lock.items : [];
+    snapItems.forEach(it=>{
+      const src = priceSourceLabel_(it.priceSrc, it.priceFrom);
+      rows.push([month, it.supplierName||'', it.code||'', it.name||'', it.unit||'', it.stockQty, it.avgPrice, src, money(it.amount)]);
+      n++;
+    });
+    total = money(lock.totalAmount);
+    bySup = lock.bySupplier || {};
+  } else {
+    const calc = computeMonthStockData_(month, hv);
+    const supOrder = id=>{ const i = (hv.suppliers||[]).findIndex(x=>x && x.id===id); return i<0 ? 9999 : i; };
+    const sorted = calc.relevantItems.slice().sort((a,b)=> supOrder(a.supplierId)-supOrder(b.supplierId) || (a.sortIndex||0)-(b.sortIndex||0));
+    sorted.forEach(it=>{
+      const q = stockQtyFor_(it, month); if(!q) return;
+      const ap = avgPriceFor_(it, month, calc.stats);
+      const amt = money(q * ap.price);
+      const s = calc.supById[it.supplierId];
+      const sname = s ? s.name : '';
+      const src = priceSourceLabel_(ap.src, ap.from);
+      rows.push([month, sname, it.code||'', it.name, it.unit||'', q, ap.price, src, amt]);
+      total += amt; n++; bySup[sname] = (bySup[sname]||0) + amt;
+    });
+  }
+
   if(!n){ showToast('這個月還沒有盤點數量可以匯出'); return; }
   rows.push([month,'盤存總額','','','','','','',money(total)]);
   rows.push([]);
@@ -3573,9 +3842,6 @@ function importBackup(evt){
     // 強制下面「saveDB()觸發雲端同步」那一次整包送出，不要冒險漏送。
     resetLastSyncedAt_();
     normalizeDbShape(); // 備份檔可能缺少settings/license/priceLog等欄位，先補齊，避免還原後畫面渲染一半壞掉
-    // 備份檔可能是舊格式（例如還沒拆分供應商、角色名稱是舊的），跟pullFromCloud()一樣，
-    // 還原後要重跑一次資料轉換，不然畫面會殘留舊格式資料，要等下次整頁重新整理才會修正。
-    migrateHanjiSplit();
     migrateRoles();
     mergeDuplicateSuppliers();
     saveDBLocalOnly();
@@ -3592,11 +3858,11 @@ function importBackup(evt){
 }
 
 function renderAdmin(){
+  const savedY = window.scrollY || window.pageYOffset || 0;
   renderCloudSyncCard();
   renderBackupCard();
   renderAccountManage();
   renderLicensePanel();
-  document.getElementById('importCard').style.display = isMaintainer() ? 'block' : 'none';
   fillSettingsForm();
   document.getElementById('settingShopName').disabled = !isStoreAdmin();
   document.getElementById('settingAppSub').disabled = !isStoreAdmin();
@@ -3623,10 +3889,33 @@ function renderAdmin(){
   renderItemManage();
 
   const logWrap = document.getElementById('priceLog');
-  if(db.priceLog.length===0){ logWrap.innerHTML='<div class="empty">尚無單價異動紀錄</div>'; return; }
-  logWrap.innerHTML = db.priceLog.slice(0,30).map(l=>`
+  if(!historyCache_.hasData){
+    if(historyCache_.status === 'idle'){
+      logWrap.innerHTML = '<div class="empty">完整單價異動紀錄載入中，請稍候…</div>';
+      ensureHistoryLoaded_(false).then(()=>{ scheduleSafeHistoryRerender_(); });
+      return;
+    }
+    if(historyCache_.status === 'loading'){
+      logWrap.innerHTML = '<div class="empty">完整單價異動紀錄載入中，請稍候…</div>';
+      return;
+    }
+    if(historyCache_.status === 'error'){
+      logWrap.innerHTML = `<div style="color:#991B1B;font-size:13px;line-height:1.6;">
+        ⚠️ 無法取得完整價格紀錄（${escapeHtml(historyCache_.error||'連線失敗')}）。
+        <button type="button" class="icon-btn" style="width:100%;margin-top:8px;" onclick="retryLoadHistoryForActiveView_()">重新載入</button>
+      </div>`;
+      return;
+    }
+  }
+  if(historyCache_.stale && !historyCache_.refreshing){
+    ensureHistoryLoaded_(false).then(ok=>{ if(ok) scheduleSafeHistoryRerender_(); });
+  }
+  const allLogs = getHistoryView_().priceLog || [];
+  if(allLogs.length===0){ logWrap.innerHTML='<div class="empty">尚無單價異動紀錄</div>'; return; }
+  logWrap.innerHTML = `<div style="font-size:12px;color:var(--gray);margin-bottom:6px;">共 ${allLogs.length} 筆（完整歷史紀錄）</div>` + allLogs.map(l=>`
     <div class="log-row"><b>${escapeHtml(l.itemName)}</b>　NTD ${l.old} → NTD ${l.next}
       <br>${l.time}・操作角色：${escapeHtml(l.role)}</div>`).join('');
+  if(savedY > 0) window.scrollTo(0, savedY);
 }
 function renderItemManage(){
   const sel = document.getElementById('itemManageSupplierSelect');
@@ -3665,64 +3954,40 @@ function deleteSupplier(id){
   if(!isStoreAdmin()) return;
   const deletedSupplier = db.suppliers.find(s=>s.id===id);
   if(!deletedSupplier) return;
-  // 2026-10-02新增：刪供應商原本也是「點了就刪、沒有二次確認」，而且會連同
-  // 底下所有品項一起刪掉——風險比刪單一品項更高，更需要說清楚會影響多少品項。
   const itemCountUnderSupplier = db.items.filter(i=>i.supplierId===id).length;
-  const okDel = window.confirm(`確定要刪除這家供應商嗎？此動作無法復原。\n\n供應商：${deletedSupplier.name}\n連同底下 ${itemCountUnderSupplier} 個品項會一併刪除`);
+  const okDel = window.confirm(`確定要刪除這家供應商嗎？\n\n供應商：${deletedSupplier.name}\n連同底下 ${itemCountUnderSupplier} 個品項會一併隱藏\n\n（畫面將隱藏，過去盤點與後台資料會保留）`);
   if(!okDel) return;
-  const deletedAt = nowISO();
+  const itemUnder = db.items.filter(i=>i.supplierId===id);
+  let maxRef = deletedSupplier.updatedAt || '';
+  itemUnder.forEach(i=>{ if(i.updatedAt && i.updatedAt > maxRef) maxRef = i.updatedAt; });
+  const deletedAt = deleteTimestampAfter_(maxRef);
+  const deletedBy = currentAccount ? `${currentAccount.name||currentAccount.account}（${currentAccount.role}）` : '';
   db.suppliers = db.suppliers.filter(s=>s.id!==id);
-  db.deletedSupplierIds.push({id, deletedAt}); // 記錄刪除時間，多裝置合併同步時才不會被舊裝置復活
+  db.deletedSupplierIds.push({id, deletedAt, deletedBy});
   const removedItemIds = db.items.filter(i=>i.supplierId===id).map(i=>i.id);
   db.items = db.items.filter(i=>i.supplierId!==id);
-  removedItemIds.forEach(itemId=>{ db.deletedItemIds.push({id:itemId, deletedAt}); }); // 供應商底下的品項也一併記錄刪除，不然合併時會被復活
+  removedItemIds.forEach(itemId=>{ db.deletedItemIds.push({id:itemId, deletedAt, deletedBy}); });
   delete db.cart[id];
   touchCartSupplier_(id);
-  if(deletedSupplier) logAction('刪除供應商', deletedSupplier.name, `連同${removedItemIds.length}個品項一併刪除`);
+  if(deletedSupplier) logAction('刪除供應商', deletedSupplier.name, `連同${removedItemIds.length}個品項一併隱藏`);
   saveDB(); renderAdmin(); renderSupplierList();
-  showToast('已刪除供應商');
+  showToast('已隱藏供應商（後台保留紀錄）');
 }
-// 2026-10-01新增：管理員刪除訂單（用於清掉測試單、誤建單等情境）。
-// 限制只有維護專員／管理者能刪，刪除前跳出確認視窗避免手滑誤刪。
-// 用墓碑機制（deletedOrderIds）記錄，確保多裝置同步時不會被舊裝置的資料復活，
-// 刪除動作本身也會記進操作紀錄（db.actionLog），存到後台試算表留痕可追溯。
+// 2026-12-31（第一包）：刪除訂單只做軟刪除標記，畫面隱藏且不計入統計，後台保留原資料列。
 function deleteOrder(orderId){
   if(!isStoreAdmin()){ showToast('只有維護專員／管理者能刪除訂單'); return; }
   const o = db.orders.find(x=>x.id===orderId);
   if(!o) return;
   const statusLabel = o.status==='done' ? '已完成收貨' : '尚未收貨';
-  const ok = window.confirm(`確定要刪除這張訂單嗎？此動作無法復原。\n\n訂單編號：${o.id}\n供應商：${o.supplierName}\n狀態：${statusLabel}`);
+  const ok = window.confirm(`確定要刪除這張訂單嗎？\n\n訂單編號：${o.id}\n供應商：${o.supplierName}\n狀態：${statusLabel}\n\n（畫面將隱藏且不計入統計，後台會保留紀錄）`);
   if(!ok) return;
+  const deletedAt = deleteTimestampAfter_(o.updatedAt);
+  const deletedBy = currentAccount ? `${currentAccount.name||currentAccount.account}（${currentAccount.role}）` : '';
   db.orders = db.orders.filter(x=>x.id!==orderId);
-  db.deletedOrderIds.push({id:orderId, deletedAt:nowISO()});
+  db.deletedOrderIds.push({id:orderId, deletedAt, deletedBy});
   logAction('刪除訂單', o.supplierName, `訂單編號：${o.id}（${statusLabel}）`);
   saveDB(); renderReceive();
-  showToast('已刪除訂單');
-}
-
-/* ---------- 匯入完整供應商名單（客戶提供的彙整檔） ---------- */
-function importFullSupplierList(){
-  if(!isMaintainer()){ showToast('只有維護專員能匯入名單'); return; }
-  let addedSuppliers = 0, addedItems = 0, skippedItems = 0;
-  FULL_SUPPLIER_IMPORT.forEach(group=>{
-    let supplier = db.suppliers.find(s=>s.name===group.name);
-    if(!supplier){
-      supplier = {id:'s'+Date.now()+Math.floor(Math.random()*1000), name:group.name, freq:0, updatedAt:nowISO()};
-      db.suppliers.push(supplier);
-      addedSuppliers++;
-    }
-    let nextIdx = nextSortIndex(supplier.id);
-    group.items.forEach(it=>{
-      const exists = db.items.some(x=>x.supplierId===supplier.id && x.name===it.name);
-      if(exists){ skippedItems++; return; }
-      db.items.push({id:'i'+Date.now()+Math.floor(Math.random()*10000), supplierId:supplier.id,
-        code:'', name:it.name, unit:it.unit, price:price2(it.price), updatedAt:nowISO(), sortIndex:nextIdx++});
-      addedItems++;
-    });
-  });
-  saveDB();
-  renderAdmin(); renderSupplierList();
-  showToast(`匯入完成：新增${addedSuppliers}家供應商、${addedItems}項品項（略過${skippedItems}項重複）`);
+  showToast('已隱藏訂單（後台保留紀錄）');
 }
 
 /* ---------- 帳號管理（僅維護專員） ---------- */
@@ -3814,54 +4079,16 @@ document.addEventListener('focusout', function(){
 function renderAll(){
   if(isUserTyping_()){ renderAllDeferred_ = true; renderSupplierListSafe_(); updateCheckoutBar(); renderPendingShareBar_(); return; }
   renderAllDeferred_ = false;
+  const savedY = window.scrollY || window.pageYOffset || 0;
   renderSupplierList();
   renderPendingShareBar_();
   if(document.getElementById('page-items').classList.contains('active')) renderItemList();
   if(state.activeTab==='receive' && !state.receiveDetailId) renderReceive();
+  if(document.getElementById('page-monthly').classList.contains('active')) renderMonthlyView();
   if(state.activeTab==='stock') renderStock();
   if(state.activeTab==='admin') renderAdmin();
   updateCheckoutBar();
-}
-
-/* ---------- 資料修正：韓濟名味品拆分酒水／食材（只會執行一次，之後自動略過）---------- */
-function migrateHanjiSplit(){
-  const old = db.suppliers.find(s=>s.name==='韓濟名味品有限公司');
-  if(!old) return; // 沒有舊的合併供應商，代表已經拆過或本來就沒有，不用處理
-  const liquorGroup = FULL_SUPPLIER_IMPORT.find(g=>g.name==='韓濟名味品有限公司-酒水');
-  const liquorNames = new Set((liquorGroup?liquorGroup.items:[]).map(i=>i.name));
-  function ensureSupplier(name){
-    let s = db.suppliers.find(x=>x.name===name);
-    if(!s){ s = {id:'s'+Date.now()+Math.floor(Math.random()*1000), name, freq:0, updatedAt:nowISO()}; db.suppliers.push(s); }
-    return s;
-  }
-  const liquorSup = ensureSupplier('韓濟名味品有限公司-酒水');
-  const foodSup = ensureSupplier('韓濟名味品有限公司-食材');
-  let nextLiquorIdx = nextSortIndex(liquorSup.id), nextFoodIdx = nextSortIndex(foodSup.id);
-  db.items.forEach(it=>{
-    if(it.supplierId===old.id){
-      const toLiquor = liquorNames.has(it.name);
-      it.supplierId = toLiquor ? liquorSup.id : foodSup.id;
-      it.sortIndex = toLiquor ? nextLiquorIdx++ : nextFoodIdx++;
-      it.updatedAt = nowISO();
-    }
-  });
-  liquorSup.freq = (liquorSup.freq||0) + Math.round((old.freq||0)/2);
-  foodSup.freq = (foodSup.freq||0) + Math.round((old.freq||0)/2);
-  liquorSup.updatedAt = nowISO(); foodSup.updatedAt = nowISO();
-  if(db.cart[old.id]){
-    Object.keys(db.cart[old.id]).forEach(itemId=>{
-      const it = db.items.find(x=>x.id===itemId);
-      if(!it) return;
-      if(!db.cart[it.supplierId]) db.cart[it.supplierId]={};
-      db.cart[it.supplierId][itemId] = db.cart[old.id][itemId];
-      touchCartSupplier_(it.supplierId);
-    });
-    delete db.cart[old.id];
-    touchCartSupplier_(old.id);
-  }
-  db.suppliers = db.suppliers.filter(s=>s.id!==old.id);
-  db.deletedSupplierIds.push({id:old.id, deletedAt:nowISO()});
-  saveDB();
+  if(savedY > 0) window.scrollTo(0, savedY);
 }
 
 /* ---------- 角色精簡：舊角色名稱自動對應到新角色（只會執行一次，之後自動略過）---------- */
@@ -3874,9 +4101,8 @@ function migrateRoles(){
 }
 
 /* ---------- 防呆：合併同名供應商 ----------
-   兩台裝置同時第一次載入、同時觸發 migrateHanjiSplit() 的極端情況下，
-   有可能各自建立一份「韓濟名味品有限公司-食材/酒水」並各自推上雲端，
-   造成同名供應商重複。這裡在每次啟動時掃一次，若真的出現同名，
+   兩台裝置同時新增同名供應商並各自推上雲端時，
+   啟動時掃一次，若真的出現同名，
    自動把品項/購物車/上次叫貨紀錄併到先出現的那筆，並移除多餘的重複，
    避免看到兩個一樣名字的供應商或品項憑空消失。 */
 function mergeDuplicateSuppliers(){
@@ -3946,11 +4172,11 @@ async function initApp(){
   } else {
     setSyncStatus('offline');
   }
-  migrateHanjiSplit();
   migrateRoles();
   mergeDuplicateSuppliers();
   const hint = document.getElementById('loginLoadingHint');
   if(hint) hint.style.display = 'none';
+  updateLoginGateCloudState_();
   initLogin(); // 登入成功後（loginAsAccount內）才會渲染供應商/訂單等業務資料
   renderLicenseBanner();
   renderLicenseGate();
